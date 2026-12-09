@@ -37,6 +37,11 @@ class TiendaNubeResCompanyInherit(models.Model):
         'Pausar sincronización de stock',
         help="Si esta activo no se sincroniza stock con Tienda Nube por ningún medio (ni tiempo real ni cron cada 5 minutos).",
     )
+    tn_packed_picking_type_ids = fields.Many2many(
+        'stock.picking.type', 'res_company_tn_packed_picking_type_rel', 'company_id', 'picking_type_id',
+        string='Marcar empaquetado en TN al validar',
+        help="Al validar una transferencia de estos tipos (por ejemplo Pick o Pack) de una orden de Tienda Nube, "
+             "la orden se marca como empaquetada en Tienda Nube. Vacío: no se marca.")
     tn_stock_threshold_percent = fields.Float(
         'Umbral de stock TN (%)',
         digits=(5, 2),
@@ -273,8 +278,8 @@ class TiendaNubeResCompanyInherit(models.Model):
                 'odoo_tienda_nube.labels_allow_neutralized', 'False')
             if str(allow).strip().lower() not in ('true', '1', 'yes'):
                 raise ValidationError(_(
-                    'Etiquetas de Tienda Nube deshabilitadas: la base de datos está neutralizada. '
-                    'Para probarlas, crear el parámetro del sistema '
+                    'Etiquetas y empaquetado de Tienda Nube deshabilitados: la base de datos está neutralizada. '
+                    'Para probarlos, crear el parámetro del sistema '
                     'odoo_tienda_nube.labels_allow_neutralized = True.'))
         token = (self.tiendanube_access_token or '').strip()
         if not token or not self.tiendanube_id:
@@ -292,8 +297,17 @@ class TiendaNubeResCompanyInherit(models.Model):
         if response.status_code == 403:
             raise ValidationError(_(
                 'Tienda Nube rechazó la operación (403): la tienda no tiene habilitada la API de '
-                'etiquetas (solo Tiendanube Next). Respuesta: %s') % response.text[:300])
+                'etiquetas (solo Tiendanube Next) o la app no tiene el permiso de fulfillment orders '
+                '(write_fulfillment_orders). Respuesta: %s') % response.text[:300])
         if response.status_code >= 400:
+            from .tn_shipping_label import tn_label_reason_text
+            try:
+                body = response.json()
+            except ValueError:
+                body = None
+            reason = body.get('reason') if isinstance(body, dict) else None
+            if reason:
+                raise ValidationError(_('Tienda Nube rechazó la operación: %s') % tn_label_reason_text(reason))
             raise ValidationError(_('Tienda Nube respondió %s en %s %s: %s') % (
                 response.status_code, method, path, response.text[:500]))
         return response.json() if response.content else None
@@ -440,6 +454,13 @@ class TiendaNubeResCompanyInherit(models.Model):
                         'barcode': variant['barcode'] if not product_barcode_exist else False,
                         'default_code': variant['sku'],
                     })
+                    # Completa peso/medidas vacíos de Inventario con lo de TN (no pisa lo cargado)
+                    product_variant_odoo._tn_apply_tn_dimensions({
+                        'peso_tn': float(variant.get('weight') or 0),
+                        'profundidad_tn': float(variant.get('depth') or 0),
+                        'ancho_tn': float(variant.get('width') or 0),
+                        'alto_tn': float(variant.get('height') or 0),
+                    }, fill_inventory=True)
 
     def _tn_get_net_available_qty(self, variant, location_ids):
         """Cantidad a mano menos reservada, calculada directamente sobre stock.quant.

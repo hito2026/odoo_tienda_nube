@@ -1,5 +1,13 @@
 # Changelog — Tienda Nube ⇆ Odoo Connector
 
+## [17.0.6.6.0] - 2026-12-09
+### Added
+- Marcar la orden como empaquetada en Tienda Nube (fulfillment order → PACKED): automático al validar las transferencias de los tipos configurados en "Marcar empaquetado en TN al validar" (p. ej. Pick o Pack) y botón manual en la orden. Los errores no bloquean la validación: quedan en el chatter y en el log.
+- La sincronización masiva TN → Odoo trae el peso y las medidas de TN a los campos TN y completa la pestaña Inventario vacía. La importación de productos nuevos también completa Inventario.
+### Changed
+- Etiquetas: los fallos de la Labels API (saldo insuficiente, transportista no disponible, etc.) se muestran con una explicación de qué hacer.
+- Depende de `sale_stock`.
+
 ## [17.0.6.5.0] - 2026-11-27
 ### Added
 - Asistente "Traer medidas desde Tienda Nube": guarda en Odoo el peso y las medidas de TN (sin enviar nada a TN), con opción de completar la pestaña Inventario vacía y de corregir la unidad a cm cuando los números coinciden con TN. Incluye simulación.

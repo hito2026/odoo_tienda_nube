@@ -29,6 +29,36 @@ LABEL_DEAD = ('FAILED', 'CANCELED')
 LABEL_PENDING = ('STARTED', 'IN_PROGRESS', 'READY_TO_DOWNLOAD')
 # Fulfillment orders a los que no tiene sentido pedirles etiqueta
 FO_CLOSED = ('DELIVERED', 'CANCELED', 'CANCELLED')
+# Fulfillment orders que todavía se pueden marcar como empaquetados
+FO_PACKABLE = ('UNPACKED', 'IN_PREPARATION')
+
+# Motivos de fallo de la Labels API, con qué hacer en cada caso
+LABEL_REASON_HELP = {
+    'INSUFFICIENT_FUND_ERROR': 'Saldo insuficiente en la cuenta del transportista con la que Tienda Nube genera '
+                               'la etiqueta (Envío Nube / cuenta de envíos de la tienda; no es el saldo de ventas '
+                               'de Pago Nube). Cargá saldo en esa cuenta y volvé a generar la etiqueta.',
+    'BALANCE_ERROR': 'Saldo insuficiente en la cuenta del transportista. Cargá saldo y volvé a generar la etiqueta.',
+    'AUTHORIZATION_ERROR': 'El transportista rechazó la autorización de la cuenta de envíos de la tienda.',
+    'CARRIER_UNAVAILABLE_ERROR': 'El método de envío de la orden no admite etiquetas por API '
+                                 '(solo transportistas nativos o de apps).',
+    'CARRIER_NOT_FOUND': 'Tienda Nube no encontró el transportista del envío.',
+    'CARRIER_DOCUMENT_ERROR': 'El transportista no pudo generar el documento de la etiqueta.',
+    'CARRIER_ERROR': 'Error del transportista al generar la etiqueta.',
+    'LIMIT_ERROR': 'Se alcanzó el límite de etiquetas para el envío.',
+}
+
+
+def tn_label_reason_text(reason):
+    """Texto legible para el objeto reason {type, message} de la Labels API."""
+    if not reason:
+        return ''
+    if isinstance(reason, str):
+        return reason
+    kind = reason.get('type') or ''
+    message = reason.get('message') or ''
+    text = ('%s: %s' % (kind, message)).strip(': ')
+    help_text = LABEL_REASON_HELP.get(kind)
+    return '%s — %s' % (help_text, text) if help_text else text
 
 
 class TnShippingLabel(models.Model):
@@ -48,7 +78,7 @@ class TnShippingLabel(models.Model):
     status = fields.Selection(LABEL_STATUS, string='Estado', default='STARTED')
     tracking_code = fields.Char('Código de seguimiento')
     tracking_url = fields.Char('URL de seguimiento')
-    reason = fields.Char('Motivo', help='Motivo informado por Tienda Nube o el transportista (fallo, cancelación)')
+    reason = fields.Text('Motivo', help='Motivo informado por Tienda Nube o el transportista (fallo, cancelación)')
     attachment_id = fields.Many2one('ir.attachment', 'PDF', ondelete='set null')
 
     def _tn_company(self):
@@ -66,7 +96,7 @@ class TnShippingLabel(models.Model):
             'tracking_url': tracking.get('url') or self.tracking_url,
         }
         if reason:
-            vals['reason'] = ('%s: %s' % (reason.get('type') or '', reason.get('message') or '')).strip(': ')
+            vals['reason'] = tn_label_reason_text(reason)
         self.write(vals)
 
     def action_download(self):
@@ -241,4 +271,63 @@ class SaleOrderTnLabel(models.Model):
             'type': 'ir.actions.client',
             'tag': 'display_notification',
             'params': {'title': _('Etiquetas Tienda Nube'), 'message': message, 'type': kind},
+        }
+
+    # ------------------------------------------------------------------
+    # Empaquetado
+    def _tn_mark_packed(self):
+        """Pasa a PACKED los fulfillment orders de la orden que todavía no se empaquetaron.
+        Devuelve (ids marcados, fulfillment orders leídos)."""
+        self.ensure_one()
+        company = self._tn_company()
+        fulfillment_orders = self._tn_fulfillment_orders()
+        packed = []
+        for fo in fulfillment_orders:
+            if fo.get('status') in FO_PACKABLE:
+                company._tn_labels_request(
+                    'PATCH', '/orders/%s/fulfillment-orders/%s' % (self.id_tn, fo['id']),
+                    json={'status': 'PACKED'})
+                packed.append(fo['id'])
+        if packed:
+            self.env['tn.log'].create_log(
+                'Empaquetado en TN %s' % self.name, 'Fulfillment orders: %s' % ', '.join(packed),
+                'sale.order', self.id, 'success')
+        return packed, fulfillment_orders
+
+    def _tn_mark_packed_from_picking(self, picking):
+        """Marca la orden como empaquetada en TN al validar una transferencia.
+        Nunca bloquea la validación: los errores quedan en el chatter y en el log."""
+        self.ensure_one()
+        try:
+            with self.env.cr.savepoint():
+                packed, _fos = self._tn_mark_packed()
+        except Exception as e:
+            _logger.warning('TN: no se pudo marcar empaquetada %s: %s', self.name, e)
+            self.env['tn.log'].create_log(
+                'Empaquetado en TN: error en %s' % self.name, str(e),
+                'sale.order', self.id, 'error', traceback.format_exc())
+            self.message_post(body=_('No se pudo marcar la orden como empaquetada en Tienda Nube al validar %s: %s')
+                              % (picking.name, e))
+            return
+        if packed:
+            self.message_post(body=_('Orden marcada como empaquetada en Tienda Nube al validar %s.') % picking.name)
+
+    def action_tn_mark_packed(self):
+        self.ensure_one()
+        packed, fulfillment_orders = self._tn_mark_packed()
+        if not packed:
+            states = ', '.join(sorted({fo.get('status') or '?' for fo in fulfillment_orders})) or '-'
+            raise ValidationError(_(
+                'No hay envíos para marcar como empaquetados en la orden %s (estado en Tienda Nube: %s).')
+                % (self.name, states))
+        self.message_post(body=_('Orden marcada como empaquetada en Tienda Nube (%s envío/s).') % len(packed))
+        return {
+            'type': 'ir.actions.client',
+            'tag': 'display_notification',
+            'params': {
+                'title': _('Tienda Nube'),
+                'message': _('Orden marcada como empaquetada.'),
+                'type': 'success',
+                'next': {'type': 'ir.actions.client', 'tag': 'soft_reload'},
+            },
         }

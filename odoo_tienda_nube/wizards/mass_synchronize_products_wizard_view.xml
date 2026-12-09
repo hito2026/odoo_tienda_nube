@@ -7,6 +7,10 @@
             <field name="arch" type="xml">
                 <form string="Asignar ID de Productos" class="mass-sync-wizard">
                         <h3>Sincroniza los productos correspondientes</h3>
+                        <group>
+                            <field name="pull_dimensions"/>
+                            <field name="fill_inventory" invisible="not pull_dimensions"/>
+                        </group>
                         <field name="synchronize_products_ids" nolabel="1">
                             <tree create="0" delete="0" editable="false">
                                 <field name="product_id" options="{'no_create': True, 'no_open': True}"/>
@@ -14,6 +18,10 @@
                                 <field name="product_tn_name"/>
                                 <field name="tn_id"/>
                                 <field name="variant_tn_id"/>
+                                <field name="tn_weight" optional="show"/>
+                                <field name="tn_depth" optional="hide"/>
+                                <field name="tn_width" optional="hide"/>
+                                <field name="tn_height" optional="hide"/>
                             </tree>
                         </field>
 

@@ -25,7 +25,10 @@
                                    domain="[('type_tax_use', '=', 'sale'), ('company_id', '=', id)]"
                                    options="{'no_create': True, 'no_create_edit': True}"/>
                         </group>
-                        <group>
+                        <group string="Envíos">
+                            <field name="tn_packed_picking_type_ids" widget="many2many_tags"
+                                   domain="[('company_id', '=', id)]"
+                                   options="{'no_create': True, 'no_create_edit': True}"/>
                         </group>
                     </group>
 

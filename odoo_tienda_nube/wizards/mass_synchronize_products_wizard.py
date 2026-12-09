@@ -8,6 +8,24 @@ class MassSynchronizeProductsWizard(models.TransientModel):
 
     synchronize_products_ids = fields.One2many('mass.synchronize.products.wizard.line', 'wizard_id', 'Productos')
     company_id = fields.Many2one('res.company', 'Compañía', default=lambda self: self.env.company)
+    pull_dimensions = fields.Boolean(
+        'Traer peso y medidas de TN', default=True,
+        help="Guarda el peso y las medidas de la variante en Tienda Nube en los campos TN de la variante Odoo "
+             "(no envía nada a Tienda Nube).")
+    fill_inventory = fields.Boolean(
+        'Completar Inventario vacío', default=True,
+        help="Si la variante no tiene peso o medidas en la pestaña Inventario, los completa con los de "
+             "Tienda Nube. Nunca pisa valores cargados.")
+
+    @staticmethod
+    def _tn_line_dims(variant):
+        to_float = lambda value: float(value or 0)
+        return {
+            'tn_weight': to_float(variant.get('weight')),
+            'tn_depth': to_float(variant.get('depth')),
+            'tn_width': to_float(variant.get('width')),
+            'tn_height': to_float(variant.get('height')),
+        }
 
     def set_id_tn(self):
         for product in self.synchronize_products_ids:
@@ -21,6 +39,9 @@ class MassSynchronizeProductsWizard(models.TransientModel):
                 else:
                     product.product_id.product_id_tn = product.variant_tn_id
                     product.product_id.product_tmpl_id.id_tn = product.tn_id
+                if self.pull_dimensions:
+                    product.product_id._tn_apply_tn_dimensions(
+                        product._tn_dims(), fill_inventory=self.fill_inventory, fix_uom=self.fill_inventory)
 
     def get_products_barcode_tn(self):
         self.synchronize_products_ids = False
@@ -43,6 +64,7 @@ class MassSynchronizeProductsWizard(models.TransientModel):
                                 'tn_id': str(product['id']),
                                 'variant_tn_id': str(variant['id']) if len(product['variants']) > 1 else str(product['id']),
                                 'product_tn_name': product['name']['es'] + " SKU: " + variant['barcode'] if 'name' in product else '',
+                                **self._tn_line_dims(variant),
                             }
                             lines.append((0, 0, line))
             if not lines:
@@ -80,6 +102,7 @@ class MassSynchronizeProductsWizard(models.TransientModel):
                                 'tn_id': str(product['id']),
                                 'variant_tn_id': str(variant['id']),
                                 'product_tn_name': product['name']['es'] + " SKU: " + variant['sku'] if 'name' in product else '',
+                                **self._tn_line_dims(variant),
                             }
                             lines.append((0, 0, line))
             if not lines:
@@ -107,3 +130,16 @@ class MassSynchronizeProductsWizardLine(models.TransientModel):
     tn_id = fields.Char('ID de Producto en Tienda Nube', help="ID de Producto en Tienda Nube")
     variant_tn_id = fields.Char('ID de Variante en Tienda Nube', help="ID de Variante en Tienda Nube")
     product_tn_name = fields.Char('Producto en Tienda Nube', readonly=True)
+    tn_weight = fields.Float('Peso TN (kg)', readonly=True)
+    tn_depth = fields.Float('Profundidad TN (cm)', readonly=True)
+    tn_width = fields.Float('Ancho TN (cm)', readonly=True)
+    tn_height = fields.Float('Alto TN (cm)', readonly=True)
+
+    def _tn_dims(self):
+        self.ensure_one()
+        return {
+            'peso_tn': self.tn_weight,
+            'profundidad_tn': self.tn_depth,
+            'ancho_tn': self.tn_width,
+            'alto_tn': self.tn_height,
+        }

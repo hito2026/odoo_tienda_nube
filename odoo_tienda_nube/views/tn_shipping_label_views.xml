@@ -64,6 +64,10 @@
                         confirm="Se va a solicitar la etiqueta al transportista en Tienda Nube (puede tener costo). ¿Continuar?"/>
                 <button name="action_tn_refresh_labels" string="Actualizar / descargar etiquetas" type="object"
                         class="btn-secondary ms-2" icon="fa-refresh" invisible="not tn_label_count"/>
+                <button name="action_tn_mark_packed" string="Marcar empaquetado en TN" type="object"
+                        class="btn-secondary ms-2" icon="fa-archive"
+                        invisible="not id_tn or state not in ('sale', 'done')"
+                        confirm="Se marca la orden como empaquetada en Tienda Nube. ¿Continuar?"/>
             </xpath>
             <xpath expr="//page[@name='tienda_nube_page']/group[1]" position="before">
                 <field name="tn_label_count" invisible="1"/>
