@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_picking_search_tn" model="ir.ui.view">
+        <field name="name">stock.picking.search.tn</field>
+        <field name="model">stock.picking</field>
+        <field name="inherit_id" ref="stock.view_picking_internal_search"/>
+        <field name="arch" type="xml">
+            <xpath expr="//filter[@name='status']" position="after">
+                <filter string="Origen Tienda Nube" name="groupby_tn_order" context="{'group_by': 'tn_order'}"/>
+            </xpath>
+            <xpath expr="//field[@name='origin']" position="after">
+                <field name="tn_order_number"/>
+                <separator/>
+                <filter string="Tienda Nube" name="filter_tn_order" domain="[('tn_order', '=', True)]"/>
+                <filter string="Otros canales" name="filter_not_tn_order" domain="[('tn_order', '=', False)]"/>
+                <separator/>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="vpicktree_tn" model="ir.ui.view">
+        <field name="name">stock.picking.tree.tn</field>
+        <field name="model">stock.picking</field>
+        <field name="inherit_id" ref="stock.vpicktree"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='origin']" position="after">
+                <field name="tn_order" optional="show" widget="boolean" string="TN"/>
+                <field name="tn_order_number" optional="show"/>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="view_picking_form_tn" model="ir.ui.view">
+        <field name="name">stock.picking.form.tn</field>
+        <field name="model">stock.picking</field>
+        <field name="inherit_id" ref="stock.view_picking_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//div[hasclass('oe_title')]" position="after">
+                <div invisible="not tn_order" class="mb-2">
+                    <field name="tn_order" invisible="1"/>
+                    <span class="badge text-bg-info">Tienda Nube <field name="tn_order_number" class="ms-1"/></span>
+                </div>
+            </xpath>
+        </field>
+    </record>
+</odoo>

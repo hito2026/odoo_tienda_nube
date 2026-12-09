@@ -1,5 +1,9 @@
 # Changelog — Tienda Nube ⇆ Odoo Connector
 
+## [17.0.6.7.0] - 2026-12-09
+### Added
+- Transferencias: campo "Pedido de Tienda Nube" con filtros "Tienda Nube" / "Otros canales", agrupación, columna con el N° de TN y etiqueta en el formulario.
+
 ## [17.0.6.6.0] - 2026-12-09
 ### Added
 - Marcar la orden como empaquetada en Tienda Nube (fulfillment order → PACKED): automático al validar las transferencias de los tipos configurados en "Marcar empaquetado en TN al validar" (p. ej. Pick o Pack) y botón manual en la orden. Los errores no bloquean la validación: quedan en el chatter y en el log.

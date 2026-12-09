@@ -4,7 +4,7 @@
     "summary": """
         Conector de Tienda Nube con Odoo""",
     "category": "Sale",
-    "version": "17.0.6.6.0",
+    "version": "17.0.6.7.0",
     "website": "https://devoo.io",
     "author": "Iván Arriola | Valentin Romero - Devoo",
     "license": "LGPL-3",
@@ -50,6 +50,7 @@
         "views/product_image_tn_view.xml",
         "views/test_connection_tn_wizard_view.xml",
         "views/tn_shipping_label_views.xml",
+        "views/stock_picking_views.xml",
     ],
     "assets": {
         'web.assets_backend': [
