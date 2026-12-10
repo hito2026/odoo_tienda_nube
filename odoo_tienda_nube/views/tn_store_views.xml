@@ -55,6 +55,9 @@
                         <page name="shipping" string="Envíos">
                             <group>
                                 <group>
+                                    <field name="tn_label_request_picking_type_ids" widget="many2many_tags"
+                                           domain="[('company_id', '=', company_id)]"
+                                           options="{'no_create': True, 'no_create_edit': True}"/>
                                     <field name="tn_packed_picking_type_ids" widget="many2many_tags"
                                            domain="[('company_id', '=', company_id)]"
                                            options="{'no_create': True, 'no_create_edit': True}"/>

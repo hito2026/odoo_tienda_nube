@@ -1,5 +1,12 @@
 # Changelog — Tienda Nube ⇆ Odoo Connector
 
+## [19.0.0.6.0] - 2026-12-10
+### Added
+- Transferencias: "Entrega TN" (Envío / Retiro en local) con el detalle (opción de envío o sucursal), según el tipo de recolección que manda Tienda Nube. En el formulario y en Código de barras, columna, filtros y agrupación. En los retiros no se ofrece ni se imprime etiqueta.
+- "Generar etiqueta TN al validar" por tienda (pestaña Envíos): al validar esos tipos (p. ej. Pick) se pide la etiqueta para que esté lista al imprimir. No bloquea la validación.
+### Changed
+- El PDF de la etiqueta ya no se guarda en Odoo ni en el chatter: se baja de Tienda Nube en el momento de imprimir/descargar (varios envíos en un solo PDF). El cron solo actualiza el estado. Las etiquetas guardadas antes siguen sirviéndose desde su adjunto.
+
 ## [19.0.0.5.0] - 2026-12-10
 ### Added
 - Imprimir la etiqueta de envío de Tienda Nube (PDF) desde la transferencia (botón "Etiqueta Tienda Nube") y desde la orden ("Imprimir etiqueta"). Si la orden no tiene etiqueta vigente la pide a TN (con confirmación, puede tener costo) y espera unos segundos a que el transportista la genere; si sigue en proceso o falla, avisa con el motivo. Con varios envíos arma un solo PDF. Nota en el chatter de quién la imprimió.

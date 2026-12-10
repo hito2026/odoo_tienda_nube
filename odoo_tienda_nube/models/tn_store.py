@@ -87,6 +87,12 @@ class TnStore(models.Model):
         string='Marcar empaquetado en TN al validar',
         help="Al validar una transferencia de estos tipos (por ejemplo Pick o Pack) de una orden de esta tienda, "
              "la orden se marca como empaquetada en Tienda Nube. Vacío: no se marca.")
+    tn_label_request_picking_type_ids = fields.Many2many(
+        'stock.picking.type', 'tn_store_label_request_picking_type_rel', 'store_id', 'picking_type_id',
+        string='Generar etiqueta TN al validar',
+        help="Al validar una transferencia de estos tipos (por ejemplo Pick) de una orden de esta tienda con envío, "
+             "se pide la etiqueta a Tienda Nube (tiene costo) para que esté lista al imprimir. No aplica a retiros "
+             "en el local. Los errores no bloquean la validación: quedan en el chatter. Vacío: no se genera sola.")
     tn_force_tax_ids = fields.Many2many(
         'account.tax',
         'tn_store_force_tax_rel',

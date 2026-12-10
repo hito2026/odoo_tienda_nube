@@ -9,11 +9,14 @@
                 <field name="tn_order" invisible="1"/>
                 <button name="action_tn_print_label" string="Etiqueta Tienda Nube" type="object"
                         class="btn-secondary" icon="fa-print"
-                        invisible="not tn_order or state == 'cancel'"
+                        invisible="not tn_order or tn_delivery_type == 'pickup' or state == 'cancel'"
                         confirm="Si la orden todavía no tiene etiqueta, se solicita al transportista en Tienda Nube (puede tener costo). ¿Continuar?"/>
             </xpath>
             <field name="origin" position="after">
                 <field name="tn_store_id" invisible="not tn_store_id"/>
+                <field name="tn_delivery_type" invisible="not tn_delivery_type" widget="badge"
+                       decoration-info="tn_delivery_type == 'ship'" decoration-warning="tn_delivery_type == 'pickup'"/>
+                <field name="tn_delivery_info" invisible="not tn_delivery_info"/>
             </field>
         </field>
     </record>
@@ -25,6 +28,8 @@
         <field name="arch" type="xml">
             <field name="origin" position="after">
                 <field name="tn_store_id" optional="hide"/>
+                <field name="tn_delivery_type" optional="show" widget="badge"
+                       decoration-info="tn_delivery_type == 'ship'" decoration-warning="tn_delivery_type == 'pickup'"/>
             </field>
         </field>
     </record>
@@ -40,6 +45,9 @@
             <xpath expr="//search" position="inside">
                 <filter name="tn_orders" string="Tienda Nube" domain="[('tn_store_id', '!=', False)]"/>
                 <filter name="group_tn_store" string="Tienda Nube" context="{'group_by': 'tn_store_id'}"/>
+                <filter name="filter_tn_ship" string="TN: Envío" domain="[('tn_delivery_type', '=', 'ship')]"/>
+                <filter name="filter_tn_pickup" string="TN: Retiro en local" domain="[('tn_delivery_type', '=', 'pickup')]"/>
+                <filter name="groupby_tn_delivery_type" string="Entrega TN" context="{'group_by': 'tn_delivery_type'}"/>
             </xpath>
         </field>
     </record>

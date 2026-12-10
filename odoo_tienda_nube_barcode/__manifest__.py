@@ -3,7 +3,7 @@
     "summary": "Imprime la etiqueta de envío de Tienda Nube desde la app Código de barras "
                "(botón, código para escanear y al validar)",
     "category": "Inventory",
-    "version": "19.0.1.0.0",
+    "version": "19.0.1.1.0",
     "author": "Hitofusion",
     "website": "https://www.hitofusion.com",
     "license": "LGPL-3",
