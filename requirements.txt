@@ -1,0 +1,2 @@
+# Conversión de etiquetas de envío PDF -> ZPL (odoo_tienda_nube/tools/label_zpl.py)
+pypdfium2

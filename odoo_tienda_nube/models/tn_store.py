@@ -93,6 +93,18 @@ class TnStore(models.Model):
         help="Al validar una transferencia de estos tipos (por ejemplo Pick) de una orden de esta tienda con envío, "
              "se pide la etiqueta a Tienda Nube (tiene costo) para que esté lista al imprimir. No aplica a retiros "
              "en el local. Los errores no bloquean la validación: quedan en el chatter. Vacío: no se genera sola.")
+    tn_label_format = fields.Selection(
+        [('pdf', 'PDF'), ('zpl', 'ZPL (impresora Zebra)')], string='Formato de etiqueta', default='pdf',
+        help="Formato en que se bajan las etiquetas de envío de esta tienda al imprimir (botones y app Código de "
+             "barras). Tienda Nube entrega PDF; en ZPL Odoo lo convierte para imprimir directo en una Zebra. "
+             "Siempre se puede bajar el otro formato con su botón.")
+    tn_label_zpl_dpi = fields.Selection(
+        [('203', '203 dpi (8 puntos/mm)'), ('300', '300 dpi (12 puntos/mm)'), ('600', '600 dpi (24 puntos/mm)')],
+        string='Resolución impresora Zebra', default='203',
+        help="Resolución de la impresora: tiene que coincidir para que la etiqueta salga del tamaño justo. "
+             "Ej.: ZD421 203 dpi o 300 dpi según el modelo (300 dpi dice 'ZD421 300 dpi' o '-300' en la etiqueta de la impresora).")
+    tn_label_zpl_width_mm = fields.Integer('Ancho etiqueta (mm)', default=100)
+    tn_label_zpl_height_mm = fields.Integer('Alto etiqueta (mm)', default=150)
     tn_force_tax_ids = fields.Many2many(
         'account.tax',
         'tn_store_force_tax_rel',

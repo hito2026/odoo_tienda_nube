@@ -15,6 +15,15 @@
                         class="btn-secondary" icon="fa-print"
                         invisible="not tn_order or tn_delivery_type == 'pickup' or state == 'cancel'"
                         confirm="Si la orden todavía no tiene etiqueta, se solicita al transportista en Tienda Nube (puede tener costo). ¿Continuar?"/>
+                <field name="tn_label_format" invisible="1"/>
+                <button name="action_tn_print_label" string="Etiqueta PDF" type="object"
+                        class="btn-secondary" icon="fa-file-pdf-o" context="{'tn_label_format': 'pdf'}"
+                        invisible="not tn_order or tn_delivery_type == 'pickup' or state == 'cancel' or tn_label_format != 'zpl'"
+                        confirm="Si la orden todavía no tiene etiqueta, se solicita al transportista en Tienda Nube (puede tener costo). ¿Continuar?"/>
+                <button name="action_tn_print_label" string="Etiqueta ZPL" type="object"
+                        class="btn-secondary" icon="fa-barcode" context="{'tn_label_format': 'zpl'}"
+                        invisible="not tn_order or tn_delivery_type == 'pickup' or state == 'cancel' or tn_label_format == 'zpl'"
+                        confirm="Si la orden todavía no tiene etiqueta, se solicita al transportista en Tienda Nube (puede tener costo). ¿Continuar?"/>
             </xpath>
             <field name="origin" position="after">
                 <field name="tn_store_id" invisible="not tn_store_id"/>

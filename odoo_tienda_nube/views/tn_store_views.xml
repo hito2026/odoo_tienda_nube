@@ -62,6 +62,15 @@
                                            domain="[('company_id', '=', company_id)]"
                                            options="{'no_create': True, 'no_create_edit': True}"/>
                                 </group>
+                                <group string="Impresión">
+                                    <field name="tn_label_format" widget="radio" options="{'horizontal': true}"/>
+                                    <field name="tn_label_zpl_dpi"/>
+                                    <label for="tn_label_zpl_width_mm" string="Tamaño etiqueta ZPL"/>
+                                    <div class="o_row">
+                                        <field name="tn_label_zpl_width_mm" class="oe_inline"/> x
+                                        <field name="tn_label_zpl_height_mm" class="oe_inline"/> mm
+                                    </div>
+                                </group>
                             </group>
                         </page>
                         <page name="products" string="Sincronización de productos">
