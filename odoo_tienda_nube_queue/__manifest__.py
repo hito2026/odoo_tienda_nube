@@ -12,8 +12,8 @@
     """,
     "category": "Sale",
     "version": "18.0.1.0.0",
-    "website": "https://devoo.io",
-    "author": "Iván Arriola | Valentin Romero - Devoo",
+    "website": "https://www.hitofusion.com",
+    "author": "Hitofusion, Iván Arriola, Valentín Romero",
     "license": "LGPL-3",
     "depends": [
         "odoo_tienda_nube",

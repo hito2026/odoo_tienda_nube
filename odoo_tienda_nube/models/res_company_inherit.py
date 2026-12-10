@@ -114,7 +114,7 @@ class TiendaNubeResCompanyInherit(models.Model):
         return {
             "Authentication": "bearer " + self.tiendanube_access_token,
             "Content-Type": "application/json",
-            "User-Agent": "Odoo by Devoo"
+            "User-Agent": "Odoo by Hitofusion"
         }
 
     #Creamos productos de TN en Odoo
