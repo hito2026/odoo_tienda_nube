@@ -70,6 +70,7 @@
                                     <field name="update_product_tn_description" />
                                     <field name="update_product_tn_published" />
                                     <field name="update_product_tn_free_shipping" />
+                                    <field name="update_product_tn_images" />
                                 </group>
                             </group>
                         </page>

@@ -126,6 +126,15 @@ odoo_tienda_nube/
 3. Si vende los mismos productos: **Sincronizar Masivamente Productos TN-Odoo** con la tienda nueva, por SKU o código de barras. Si no, **Crear en Tienda Nube** desde el producto después de agregar la tienda en su solapa Tienda Nube.
 4. En la tienda que no es la principal, desactivar **Recibir cambios de productos**.
 
+### Trabajar con una sola tienda
+
+- **Solapa Tienda Nube del producto**: los botones de arriba actúan en todas las tiendas del producto; los íconos de cada fila (actualizar, precio, stock, imágenes, desvincular) solo en esa tienda.
+- **Productos → Productos por tienda**: lista de vínculos agrupada por tienda. Filtrando por tienda y seleccionando, el menú Acciones crea, actualiza, actualiza precio/stock/imágenes o desvincula solo en esa tienda.
+- **Desvincular** de una tienda no toca el producto en Tienda Nube: Odoo deja de sincronizarlo con esa tienda (precio, stock, órdenes) y sigue en las demás.
+- **Sincronizar imágenes** (configuración de la tienda): si se desactiva, esa tienda no recibe imágenes de Odoo al crear ni al actualizar, y se manejan desde Tienda Nube.
+- Los crons recorren todas las tiendas, cada una según su configuración (stock en tiempo real o pausado, precio por cron).
+- Ventas y entregas tienen el campo **Tienda Nube** para filtrar y agrupar.
+
 Al actualizar desde una versión de una sola tienda, la migración crea una tienda por cada compañía configurada con la misma configuración, y pasa a ella los IDs de productos, variantes, almacenes, órdenes, categorías, cupones y webhooks. Los datos anteriores quedan respaldados en las tablas `tn_mig_*`.
 
 ---

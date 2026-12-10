@@ -16,3 +16,4 @@ from . import stock_warehouse_inherit
 from . import product_template_image_tn
 from . import test_connection_tn_wizard
 from . import tn_shipping_label
+from . import stock_picking_inherit

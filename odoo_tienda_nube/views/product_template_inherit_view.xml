@@ -39,6 +39,9 @@
                                     invisible="not tn_binding_ids"
                                     confirm="Se borra el vínculo con todas las tiendas (el producto sigue en Tienda Nube). ¿Continuar?"/>
                         </div>
+                        <div class="text-muted small mb-1" invisible="tn_store_count &lt; 2">
+                            Los botones de arriba actúan en todas las tiendas; los de cada fila, solo en esa tienda.
+                        </div>
                         <field name="tn_binding_ids" nolabel="1" context="{'default_product_tmpl_id': id}">
                             <list editable="bottom">
                                 <field name="store_id" options="{'no_create': True}" readonly="id_tn"/>
@@ -49,8 +52,18 @@
                                 <field name="canonical_url" widget="url" optional="show"/>
                                 <button name="action_create_tn" type="object" string="Crear" icon="fa-cloud-upload"
                                         invisible="id_tn"/>
-                                <button name="action_update_tn" type="object" string="Actualizar" icon="fa-refresh"
+                                <field name="sync_images" column_invisible="1"/>
+                                <button name="action_update_tn" type="object" title="Actualizar en esta tienda" icon="fa-refresh"
                                         invisible="not id_tn"/>
+                                <button name="action_update_price_tn" type="object" title="Actualizar precio en esta tienda" icon="fa-dollar"
+                                        invisible="not id_tn"/>
+                                <button name="action_update_stock_tn" type="object" title="Actualizar stock en esta tienda" icon="fa-cubes"
+                                        invisible="not id_tn"/>
+                                <button name="action_update_images_tn" type="object" title="Actualizar imágenes en esta tienda" icon="fa-picture-o"
+                                        invisible="not id_tn or not sync_images"/>
+                                <button name="action_unlink_tn" type="object" title="Desvincular de esta tienda" icon="fa-chain-broken"
+                                        invisible="not id"
+                                        confirm="Se borra el vínculo con esta tienda (el producto sigue en Tienda Nube, pero Odoo deja de sincronizarlo ahí). ¿Continuar?"/>
                             </list>
                         </field>
                         <group>

@@ -8,6 +8,10 @@
 - Tienda en órdenes, categorías, cupones, webhooks, webhooks recibidos, logs y etiquetas de envío; los asistentes piden la tienda.
 - Opción por tienda "Recibir cambios de productos" (webhook product/updated).
 - La promo de la regla de la lista de precios de cada tienda manda sobre la promo de la variante, así cada tienda puede tener la suya.
+- Acciones por tienda: íconos en cada fila de la solapa Tienda Nube del producto (actualizar, precio, stock, imágenes, desvincular) y menú **Productos por tienda** con acciones masivas que solo actúan en la tienda de cada vínculo.
+- Opción por tienda **Sincronizar imágenes**.
+- Acción **Actualizar stock en Tienda Nube** en la lista de productos.
+- Campo **Tienda Nube** en entregas (`stock.picking`), con filtro y agrupación. Se agrega `sale_stock` a las dependencias (ya se instalaba solo con ventas + inventario).
 ### Changed
 - Los webhooks identifican la tienda por el `store_id` del payload (varias tiendas pueden usar la misma URL). Un `store_id` no configurado no se procesa.
 - product/deleted borra el vínculo con esa tienda y archiva el producto solo si no queda publicado en otra.

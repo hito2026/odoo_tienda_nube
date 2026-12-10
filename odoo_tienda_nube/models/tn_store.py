@@ -98,6 +98,11 @@ class TnStore(models.Model):
     )
 
     # Conf sincronizacion de productos
+    update_product_tn_images = fields.Boolean(
+        'Sincronizar imágenes', default=True,
+        help="Si esta activo se suben las imagenes del producto al crearlo en esta tienda y se "
+             "actualizan con \"Actualizar imagen en Tienda Nube\". Si no, las imagenes de esta "
+             "tienda se manejan desde Tienda Nube.")
     update_product_tn_name = fields.Boolean('Actualizar nombre', default=True, help="Si esta activo se actualiza el nombre del producto en Tienda Nube")
     update_product_tn_categories = fields.Boolean('Actualizar categorias', default=True, help="Si esta activo se actualizan las categorias del producto en Tienda Nube")
     update_product_tn_free_shipping = fields.Boolean('Actualizar Envio Gratis', default=True, help="Si esta activo se actualiza el envio gratis del producto en Tienda Nube")
@@ -296,6 +301,9 @@ class TnStore(models.Model):
         return template.product_variant_ids.filtered(lambda v: v._tn_variant_binding(self))
 
     def update_product_images_tn(self, products):
+        self.ensure_one()
+        if not self.update_product_tn_images:
+            return
         headers = self.get_headers_tn()
         base_url = self.env['ir.config_parameter'].sudo().get_param('web.base.url')
         for product in products:
@@ -937,7 +945,8 @@ class TnStore(models.Model):
         # Obtenemos url de Odoo desde los parametros de sistema
         url_odoo = self.env['ir.config_parameter'].sudo().get_param('web.base.url')
         images = []
-        if product.contemplar_imagen_variantes_tn:
+        send_images = self.update_product_tn_images
+        if send_images and product.contemplar_imagen_variantes_tn:
             cant_images = 1 # Contador de imagenes, como maximo se pueden subir 9 imagenes a TN
             for variant in product.product_variant_ids:
                 if variant.image_1920:
@@ -947,13 +956,13 @@ class TnStore(models.Model):
                 cant_images += 1
                 if cant_images == 9:
                     break
-        else:
+        elif send_images:
             images.append({
                 "src": url_odoo + '/ati_tn_product_template_ids/' + str(product.product_variant_ids[0].id),
             })
 
         #Agregamos imagenes de galeria si existen
-        for image_galery in product.product_template_image_tn_ids:
+        for image_galery in (product.product_template_image_tn_ids if send_images else []):
             images.append({
                 "src": url_odoo + '/ati_tn_product_template_galery_ids/' + str(image_galery.id),
             })

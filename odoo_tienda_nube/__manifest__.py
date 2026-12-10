@@ -12,6 +12,7 @@
         "base",
         "stock",
         "sale_management",
+        "sale_stock",
         "account",
     ],
     "data": [
@@ -35,6 +36,8 @@
         "wizards/mass_synchronize_products_wizard_view.xml",
         "views/webhook_tn_view.xml",
         "views/tn_store_views.xml",
+        "views/tn_product_binding_views.xml",
+        "views/stock_picking_inherit_views.xml",
         "views/menu_view.xml",
         "views/product_template_inherit_view.xml",
         "views/product_product_inherit_view.xml",

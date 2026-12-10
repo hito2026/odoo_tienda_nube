@@ -32,13 +32,40 @@ class TnProductBinding(models.Model):
         string='Categorías', domain="[('store_id', '=', store_id), ('tn_id', '!=', False)]")
     variant_binding_ids = fields.One2many('tn.product.variant.binding', 'product_binding_id', string='Variantes')
 
+    sync_images = fields.Boolean(related='store_id.update_product_tn_images', string='Sincroniza imágenes')
+
+    def _tn_by_store(self):
+        """(tienda, plantillas) de los vinculos ya publicados, agrupados por tienda."""
+        published = self.filtered('id_tn')
+        for store in published.store_id:
+            yield store, published.filtered(lambda b: b.store_id == store).product_tmpl_id
+
     def action_create_tn(self):
         for binding in self.filtered(lambda b: not b.id_tn):
             binding.store_id.create_product_tn(binding.product_tmpl_id)
 
     def action_update_tn(self):
-        for binding in self.filtered('id_tn'):
-            binding.store_id.update_product_tn(binding.product_tmpl_id)
+        for store, templates in self._tn_by_store():
+            store.update_product_tn(templates)
+
+    def action_update_price_tn(self):
+        for store, templates in self._tn_by_store():
+            store.update_product_price_tn(templates)
+
+    def action_update_stock_tn(self):
+        for store, templates in self._tn_by_store():
+            if store.location_ids.filtered('warehouse_id'):
+                store.update_product_stock_tn(templates)
+
+    def action_update_images_tn(self):
+        for store, templates in self._tn_by_store():
+            store.update_product_images_tn(templates)
+
+    def action_unlink_tn(self):
+        """Desvincula el producto solo de esta tienda: en Tienda Nube el producto queda como
+        esta, pero Odoo deja de sincronizarlo con esa tienda (precio, stock, ordenes)."""
+        self.sudo().unlink()
+        return {'type': 'ir.actions.client', 'tag': 'soft_reload'}
 
 
 class TnProductVariantBinding(models.Model):
