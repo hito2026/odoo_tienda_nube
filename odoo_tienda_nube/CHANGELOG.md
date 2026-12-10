@@ -1,5 +1,10 @@
 # Changelog — Tienda Nube ⇆ Odoo Connector
 
+## [19.0.0.7.0] - 2026-12-10
+### Added
+- Cancelar etiqueta de envío en Tienda Nube desde Odoo: botón "Cancelar etiqueta" en la orden y "Cancelar" en cada etiqueta. Si el transportista la rechaza se muestra el motivo. Al cancelar la venta en Odoo se cancelan sus etiquetas (sin bloquear).
+- Webhook `order/cancelled`: si la orden no tiene transferencias hechas ni facturas publicadas se cancela en Odoo; si no, se cancelan las etiquetas y queda nota y actividad "Cancelada en Tienda Nube: revisar". Marca "Cancelada en Tienda Nube" en orden y transferencia (cinta "no despachar", filtros); no se pide ni imprime etiqueta.
+
 ## [19.0.0.6.0] - 2026-12-10
 ### Added
 - Transferencias: "Entrega TN" (Envío / Retiro en local) con el detalle (opción de envío o sucursal), según el tipo de recolección que manda Tienda Nube. En el formulario y en Código de barras, columna, filtros y agrupación. En los retiros no se ofrece ni se imprime etiqueta.

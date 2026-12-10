@@ -15,6 +15,9 @@ class StockPicking(models.Model):
     tn_order = fields.Boolean(
         'Pedido de Tienda Nube', compute='_compute_tn_order',
         help="La transferencia viene de una orden de venta importada de Tienda Nube.")
+    tn_cancelled_in_tn = fields.Boolean(
+        'Cancelada en Tienda Nube', related='sale_id.tn_cancelled_in_tn', store=True,
+        help="La orden se canceló en Tienda Nube: no despachar.")
     tn_delivery_type = fields.Selection(
         TN_DELIVERY_TYPES, string='Entrega TN', compute='_compute_tn_delivery_type', store=True, index=True,
         help="Cómo se entrega el pedido de Tienda Nube: envío (lleva etiqueta) o retiro en el local.")
@@ -50,7 +53,7 @@ class StockPicking(models.Model):
             store = picking.sale_id.tn_store_id
             if not store:
                 continue
-            if picking.tn_delivery_type != 'pickup' \
+            if picking.tn_delivery_type != 'pickup' and not picking.tn_cancelled_in_tn \
                     and picking.picking_type_id in store.tn_label_request_picking_type_ids:
                 picking.sale_id._tn_request_labels_from_picking(picking)
             if picking.picking_type_id in store.tn_packed_picking_type_ids:
@@ -64,6 +67,16 @@ class StockPicking(models.Model):
 
     def _tn_print_label(self, source):
         order = self._tn_check_label_order()
+        if self.tn_cancelled_in_tn:
+            return {
+                'type': 'ir.actions.client',
+                'tag': 'display_notification',
+                'params': {
+                    'title': _('Etiqueta Tienda Nube'),
+                    'message': _('La orden de %s se canceló en Tienda Nube: no se imprime etiqueta.') % self.name,
+                    'type': 'danger',
+                },
+            }
         if self.tn_delivery_type == 'pickup':
             return {
                 'type': 'ir.actions.client',

@@ -5,6 +5,10 @@
         <field name="model">stock.picking</field>
         <field name="inherit_id" ref="stock.view_picking_form"/>
         <field name="arch" type="xml">
+            <xpath expr="//sheet" position="inside">
+                <widget name="web_ribbon" title="Cancelada en TN: no despachar" bg_color="text-bg-danger"
+                        invisible="not tn_cancelled_in_tn or state in ('done', 'cancel')"/>
+            </xpath>
             <xpath expr="//header/button[@name='action_cancel']" position="before">
                 <field name="tn_order" invisible="1"/>
                 <button name="action_tn_print_label" string="Etiqueta Tienda Nube" type="object"
@@ -17,6 +21,8 @@
                 <field name="tn_delivery_type" invisible="not tn_delivery_type" widget="badge"
                        decoration-info="tn_delivery_type == 'ship'" decoration-warning="tn_delivery_type == 'pickup'"/>
                 <field name="tn_delivery_info" invisible="not tn_delivery_info"/>
+                <field name="tn_cancelled_in_tn" invisible="not tn_cancelled_in_tn" widget="boolean_toggle" readonly="1"
+                       decoration-danger="tn_cancelled_in_tn"/>
             </field>
         </field>
     </record>
@@ -46,6 +52,7 @@
                 <filter name="tn_orders" string="Tienda Nube" domain="[('tn_store_id', '!=', False)]"/>
                 <filter name="group_tn_store" string="Tienda Nube" context="{'group_by': 'tn_store_id'}"/>
                 <filter name="filter_tn_ship" string="TN: Envío" domain="[('tn_delivery_type', '=', 'ship')]"/>
+                <filter name="filter_tn_cancelled" string="TN: Cancelada en Tienda Nube" domain="[('tn_cancelled_in_tn', '=', True)]"/>
                 <filter name="filter_tn_pickup" string="TN: Retiro en local" domain="[('tn_delivery_type', '=', 'pickup')]"/>
                 <filter name="groupby_tn_delivery_type" string="Entrega TN" context="{'group_by': 'tn_delivery_type'}"/>
             </xpath>

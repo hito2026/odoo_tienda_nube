@@ -11,17 +11,17 @@ class StockPicking(models.Model):
         compute='_compute_tn_print_label_on_validate',
         help="Técnico: la app Código de barras imprime la etiqueta de Tienda Nube al validar.")
 
-    @api.depends('tn_order', 'tn_delivery_type', 'picking_type_id', 'sale_id.tn_store_id.tn_label_print_picking_type_ids')
+    @api.depends('tn_order', 'tn_delivery_type', 'tn_cancelled_in_tn', 'picking_type_id', 'sale_id.tn_store_id.tn_label_print_picking_type_ids')
     def _compute_tn_print_label_on_validate(self):
         for picking in self:
             store = picking.sale_id.tn_store_id
             picking.tn_print_label_on_validate = bool(
-                picking.tn_order and store and picking.tn_delivery_type != 'pickup'
+                picking.tn_order and store and picking.tn_delivery_type != 'pickup' and not picking.tn_cancelled_in_tn
                 and picking.picking_type_id in store.tn_label_print_picking_type_ids)
 
     def _get_fields_stock_barcode(self):
         return super()._get_fields_stock_barcode() + [
-            'tn_order', 'tn_delivery_type', 'tn_delivery_info', 'tn_print_label_on_validate']
+            'tn_order', 'tn_delivery_type', 'tn_delivery_info', 'tn_print_label_on_validate', 'tn_cancelled_in_tn']
 
     def action_tn_print_label_barcode(self):
         """Lo llama la app Código de barras (botón, código escaneado o al validar)."""

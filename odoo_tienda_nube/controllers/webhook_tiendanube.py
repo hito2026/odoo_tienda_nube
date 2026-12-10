@@ -173,6 +173,14 @@ class TiendaNubeWebHook(http.Controller):
                             order.sudo().with_company(company_id).create_order_from_tn()
                         exitoso = True
 
+                    #order/cancelled: cancela la venta en Odoo si todavía se puede, si no la marca para revisar
+                    elif webhook.event == 'order/cancelled':
+                        order = request.env['sale.order'].sudo().search(
+                            [('id_tn', '=', str(data['id'])), ('tn_store_id', '=', store.id)], limit=1)
+                        if order:
+                            order.with_company(company_id)._tn_cancel_from_tn()
+                        exitoso = True
+
                     #order/paid
                     elif webhook.event == 'order/paid':
                         #Idem order/created: crea o refresca la orden en borrador.
