@@ -8,8 +8,10 @@ from datetime import timedelta
 import requests
 
 from odoo import _, api, fields, models
-from odoo.exceptions import ValidationError
+from odoo.exceptions import UserError, ValidationError
 from odoo.tools import pdf
+
+from ..tools import label_zpl
 
 _logger = logging.getLogger(__name__)
 
@@ -108,7 +110,11 @@ class TnShippingLabel(models.Model):
 
     def action_download(self):
         """Descarga el PDF de la etiqueta (o de varias en un solo PDF) sin guardarlo en Odoo."""
-        return self._tn_download_action()
+        return self._tn_download_action('pdf')
+
+    def action_download_zpl(self):
+        """Descarga la etiqueta convertida a ZPL para impresoras Zebra, sin guardarla en Odoo."""
+        return self._tn_download_action('zpl')
 
     def _tn_cancel(self, message=None):
         """Cancela en Tienda Nube las etiquetas cancelables (PATCH /fulfillment-orders/labels/status).
@@ -181,12 +187,22 @@ class TnShippingLabel(models.Model):
                     'Usá "Actualizar etiquetas" en unos minutos.') % (
                     label.label_id, dict(LABEL_STATUS).get(label.status, label.status)))
 
-    def _tn_download_action(self):
-        """URL que baja el PDF en el momento desde Tienda Nube (no se guarda adjunto)."""
+    def _tn_label_format(self, fmt=None):
+        """Formato a bajar: el pedido explícito (botón PDF/ZPL), el del contexto o el de la compañía."""
+        fmt = fmt or self.env.context.get('tn_label_format') or self[:1]._tn_company().tn_label_format or 'pdf'
+        return fmt if fmt in ('pdf', 'zpl') else 'pdf'
+
+    def _tn_download_action(self, fmt=None):
+        """URL que baja la etiqueta en el momento desde Tienda Nube (no se guarda adjunto)."""
         self._tn_check_ready()
+        fmt = self._tn_label_format(fmt)
+        if fmt == 'zpl' and not label_zpl.available():
+            raise UserError(_(
+                'No se puede convertir la etiqueta a ZPL: falta instalar la librería pypdfium2 en el servidor '
+                '(está en el requirements.txt del módulo). Mientras tanto usá la etiqueta en PDF.'))
         return {
             'type': 'ir.actions.act_url',
-            'url': '/odoo_tienda_nube/label_pdf?ids=%s' % ','.join(str(i) for i in self.sorted('id').ids),
+            'url': '/odoo_tienda_nube/label_%s?ids=%s' % (fmt, ','.join(str(i) for i in self.sorted('id').ids)),
             'target': 'new',
         }
 
@@ -216,13 +232,30 @@ class TnShippingLabel(models.Model):
         labels = self.sorted('id')
         contents = [label._tn_pdf_bytes() for label in labels]
         content = contents[0] if len(contents) == 1 else pdf.merge_pdf(contents)
-        orders = labels.mapped('sale_order_id')
-        ref = ', '.join(o.number_tn or o.name for o in orders)
+        return self._tn_file_name(labels, 'pdf'), content
+
+    def _tn_file_name(self, labels, extension):
+        ref = ', '.join(o.number_tn or o.name for o in labels.mapped('sale_order_id'))
         if len(labels) == 1:
-            name = 'Etiqueta envío %s (%s).pdf' % (ref, labels.label_id[-6:])
-        else:
-            name = 'Etiquetas envío %s.pdf' % ref
-        return name, content
+            return 'Etiqueta envío %s (%s).%s' % (ref, labels.label_id[-6:], extension)
+        return 'Etiquetas envío %s.%s' % (ref, extension)
+
+    def _tn_zpl(self):
+        """(nombre de archivo, contenido) en ZPL para Zebra: una etiqueta por página de cada PDF."""
+        labels = self.sorted('id')
+        company = labels[:1]._tn_company()
+        parts = []
+        for label in labels:
+            try:
+                parts.append(label_zpl.pdf_to_zpl(
+                    label._tn_pdf_bytes(),
+                    dpi=int(company.tn_label_zpl_dpi or 203),
+                    width_mm=company.tn_label_zpl_width_mm or 100,
+                    height_mm=company.tn_label_zpl_height_mm or 150,
+                ))
+            except label_zpl.ZplError as e:
+                raise UserError(_('Etiqueta %s: %s') % (label.label_id, e)) from e
+        return self._tn_file_name(labels, 'zpl'), ''.join(parts).encode()
 
     @api.model
     def cron_refresh_labels(self):
@@ -248,6 +281,7 @@ class SaleOrderTnLabel(models.Model):
         'Cancelada en Tienda Nube', copy=False, readonly=True, index=True,
         help="Tienda Nube avisó (webhook order/cancelled) que la orden se canceló allá.")
     tn_label_count = fields.Integer(compute='_compute_tn_label_count')
+    tn_label_format = fields.Selection(related='company_id.tn_label_format')
 
     @api.depends('tn_label_ids')
     def _compute_tn_label_count(self):
@@ -397,8 +431,8 @@ class SaleOrderTnLabel(models.Model):
             return self._tn_print_label_notice()
         action = labels._tn_download_action()
         record = picking or self
-        record.message_post(body=_('Etiqueta de envío Tienda Nube impresa%s por %s.') % (
-            (' %s' % source) if source else '', self.env.user.name))
+        record.message_post(body=_('Etiqueta de envío Tienda Nube impresa en %s%s por %s.') % (
+            labels._tn_label_format().upper(), (' %s' % source) if source else '', self.env.user.name))
         return action
 
     def _tn_print_label_notice(self):
