@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="action_report_tn_barcode_commands" model="ir.actions.report">
+        <field name="name">Comandos Tienda Nube (Código de barras)</field>
+        <field name="model">tn.store</field>
+        <field name="report_type">qweb-pdf</field>
+        <field name="report_name">odoo_tienda_nube_barcode.report_tn_barcode_commands</field>
+        <field name="report_file">odoo_tienda_nube_barcode.report_tn_barcode_commands</field>
+        <field name="print_report_name">'Comandos Tienda Nube'</field>
+        <field name="binding_model_id" ref="odoo_tienda_nube.model_tn_store"/>
+        <field name="binding_type">report</field>
+    </record>
+
+    <template id="report_tn_barcode_commands">
+        <t t-call="web.html_container">
+            <t t-call="web.external_layout">
+                <t t-set="o" t-value="docs[:1]"/>
+                <div class="page">
+                    <h2>Comandos Tienda Nube</h2>
+                    <p>Escanear dentro de una transferencia de una orden de Tienda Nube en la app Código de barras.</p>
+                    <table class="table table-borderless">
+                        <tr>
+                            <td class="text-center">
+                                <img alt="Imprimir etiqueta Tienda Nube" style="width:100%;height:35%;"
+                                     t-att-src="'/report/barcode/Code128/OBTTNLB?width=600&amp;height=150'"/>
+                                <h3>IMPRIMIR ETIQUETA TIENDA NUBE</h3>
+                                <span class="text-muted">OBTTNLB</span>
+                            </td>
+                        </tr>
+                    </table>
+                </div>
+            </t>
+        </t>
+    </template>
+</odoo>

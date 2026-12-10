@@ -82,6 +82,11 @@ class TnStore(models.Model):
         ('included', 'Incluido'),
         ('not_included', 'No incluido'),
     ], string='Tipo de Impuesto Tienda Nube', default='included', help="Si es 'Incluido' el precio incluye el impuesto, si es 'No incluido' el precio no incluye el impuesto")
+    tn_packed_picking_type_ids = fields.Many2many(
+        'stock.picking.type', 'tn_store_packed_picking_type_rel', 'store_id', 'picking_type_id',
+        string='Marcar empaquetado en TN al validar',
+        help="Al validar una transferencia de estos tipos (por ejemplo Pick o Pack) de una orden de esta tienda, "
+             "la orden se marca como empaquetada en Tienda Nube. Vacío: no se marca.")
     tn_force_tax_ids = fields.Many2many(
         'account.tax',
         'tn_store_force_tax_rel',
@@ -217,8 +222,8 @@ class TnStore(models.Model):
                 'odoo_tienda_nube.labels_allow_neutralized', 'False')
             if str(allow).strip().lower() not in ('true', '1', 'yes'):
                 raise ValidationError(_(
-                    'Etiquetas de Tienda Nube deshabilitadas: la base de datos está neutralizada. '
-                    'Para probarlas, crear el parámetro del sistema '
+                    'Etiquetas y empaquetado de Tienda Nube deshabilitados: la base de datos está neutralizada. '
+                    'Para probarlos, crear el parámetro del sistema '
                     'odoo_tienda_nube.labels_allow_neutralized = True.'))
         token = (self.sudo().tiendanube_access_token or '').strip()
         if not token or not self.tiendanube_id:
@@ -236,8 +241,17 @@ class TnStore(models.Model):
         if response.status_code == 403:
             raise ValidationError(_(
                 'Tienda Nube rechazó la operación (403): la tienda no tiene habilitada la API de '
-                'etiquetas (solo Tiendanube Next). Respuesta: %s') % response.text[:300])
+                'etiquetas (solo Tiendanube Next) o la app no tiene el permiso de fulfillment orders '
+                '(write_fulfillment_orders). Respuesta: %s') % response.text[:300])
         if response.status_code >= 400:
+            from .tn_shipping_label import tn_label_reason_text
+            try:
+                body = response.json()
+            except ValueError:
+                body = None
+            reason = body.get('reason') if isinstance(body, dict) else None
+            if reason:
+                raise ValidationError(_('Tienda Nube rechazó la operación: %s') % tn_label_reason_text(reason))
             raise ValidationError(_('Tienda Nube respondió %s en %s %s: %s') % (
                 response.status_code, method, path, response.text[:500]))
         return response.json() if response.content else None
