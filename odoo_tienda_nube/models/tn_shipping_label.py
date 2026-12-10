@@ -29,6 +29,8 @@ LABEL_READY = ('READY_TO_USE', 'DOWNLOADED')
 LABEL_DEAD = ('FAILED', 'CANCELED')
 # El carrier todavía la está generando (pasan solas a FAILED a los 30 min)
 LABEL_PENDING = ('STARTED', 'IN_PROGRESS', 'READY_TO_DOWNLOAD')
+# Se pueden cancelar (TN no permite cancelar en READY_TO_DOWNLOAD ni desde estados finales de fallo)
+LABEL_CANCELABLE = ('STARTED', 'IN_PROGRESS', 'READY_TO_USE', 'DOWNLOADED')
 # Al imprimir una etiqueta recién pedida se espera hasta TRIES x SECONDS a que esté lista
 LABEL_WAIT_TRIES = 4
 LABEL_WAIT_SECONDS = 2
@@ -108,6 +110,69 @@ class TnShippingLabel(models.Model):
         """Descarga el PDF de la etiqueta (o de varias en un solo PDF) sin guardarlo en Odoo."""
         return self._tn_download_action()
 
+    def _tn_cancel(self, message=None):
+        """Cancela en Tienda Nube las etiquetas cancelables (PATCH /fulfillment-orders/labels/status).
+        El transportista puede rechazarla (p. ej. ya despachada). Devuelve (canceladas, [(etiqueta, error)])."""
+        labels = self.filtered(lambda l: l.status in LABEL_CANCELABLE)
+        canceled, errors = self.browse(), []
+        for order in labels.mapped('sale_order_id'):
+            order_labels = labels.filtered(lambda l: l.sale_order_id == order)
+            body = []
+            for fo in sorted(set(order_labels.mapped('fulfillment_order_id'))):
+                body.append({'id': fo, 'labels': [{
+                    'id': l.label_id,
+                    'status': 'CANCELED',
+                    'reason': {'type': 'OTHER_ERROR', 'message': message or 'Cancelada desde Odoo'},
+                } for l in order_labels.filtered(lambda l: l.fulfillment_order_id == fo)]})
+            result = order._tn_company()._tn_labels_request(
+                'PATCH', '/fulfillment-orders/labels/status', json=body) or []
+            for fo in result:
+                for data in fo.get('labels') or []:
+                    label = order_labels.filtered(lambda l: l.label_id == data.get('id'))
+                    if not label:
+                        continue
+                    error = data.get('error')
+                    if error:
+                        errors.append((label, ('%s: %s' % (error.get('code') or '', error.get('message') or '')).strip(': ')))
+                        data = dict(data)
+                        data.pop('reason', None)
+                    label._update_from_tn(data)
+                    if label.status == 'CANCELED':
+                        canceled |= label
+            # Lo que TN no devolvió explícitamente se refresca leyendo la orden
+            answered = canceled | self.browse([l.id for l, _e in errors])
+            if order_labels - answered:
+                order._tn_refresh_labels()
+                canceled |= order_labels.filtered(lambda l: l.status == 'CANCELED')
+        if canceled:
+            for order in canceled.mapped('sale_order_id'):
+                order.message_post(body=_('Etiqueta de envío cancelada en Tienda Nube: %s.') % ', '.join(
+                    canceled.filtered(lambda l: l.sale_order_id == order).mapped('label_id')))
+        return canceled, errors
+
+    def _tn_cancel_notification(self, canceled, errors):
+        if errors:
+            message = _('No se pudo cancelar: %s') % '; '.join('%s (%s)' % (l.label_id, e) for l, e in errors)
+            kind = 'danger'
+        elif canceled:
+            message, kind = _('Etiqueta cancelada en Tienda Nube (%s).') % len(canceled), 'success'
+        else:
+            message, kind = _('No hay etiquetas para cancelar (solo se pueden cancelar las solicitadas, en proceso, '
+                              'listas o descargadas).'), 'warning'
+        return {
+            'type': 'ir.actions.client',
+            'tag': 'display_notification',
+            'params': {'title': _('Cancelar etiqueta Tienda Nube'), 'message': message, 'type': kind,
+                       'sticky': kind == 'danger',
+                       'next': {'type': 'ir.actions.client', 'tag': 'soft_reload'}},
+        }
+
+    def action_tn_cancel(self):
+        """Cancela estas etiquetas en Tienda Nube (botón en la lista de etiquetas)."""
+        for order in self.mapped('sale_order_id'):
+            order._tn_refresh_labels()
+        return self._tn_cancel_notification(*self._tn_cancel())
+
     def _tn_check_ready(self):
         for label in self:
             if label.status not in LABEL_READY:
@@ -179,6 +244,9 @@ class SaleOrderTnLabel(models.Model):
     _inherit = 'sale.order'
 
     tn_label_ids = fields.One2many('tn.shipping.label', 'sale_order_id', string='Etiquetas de envío TN')
+    tn_cancelled_in_tn = fields.Boolean(
+        'Cancelada en Tienda Nube', copy=False, readonly=True, index=True,
+        help="Tienda Nube avisó (webhook order/cancelled) que la orden se canceló allá.")
     tn_label_count = fields.Integer(compute='_compute_tn_label_count')
 
     @api.depends('tn_label_ids')
@@ -350,6 +418,71 @@ class SaleOrderTnLabel(models.Model):
 
     def action_tn_print_label(self):
         return self._tn_print_label(source=_('desde la orden de venta'))
+
+    def action_tn_cancel_labels(self):
+        """Cancela en Tienda Nube las etiquetas vigentes de la orden."""
+        self.ensure_one()
+        self._tn_refresh_labels()
+        return self.tn_label_ids._tn_cancel_notification(*self.tn_label_ids._tn_cancel())
+
+    def _action_cancel(self):
+        res = super()._action_cancel()
+        for order in self.filtered(lambda o: o.id_tn and o.tn_label_ids):
+            order._tn_cancel_labels_on_order_cancel()
+        return res
+
+    def _tn_cancel_from_tn(self):
+        """La orden se canceló en Tienda Nube (webhook order/cancelled).
+
+        Si no tiene nada entregado ni facturado se cancela en Odoo (pickings, facturas en borrador
+        y etiquetas). Si ya tiene movimientos hechos o facturas publicadas no se toca: se cancelan
+        las etiquetas y se deja una actividad para revisarla a mano."""
+        self.ensure_one()
+        first_time = not self.tn_cancelled_in_tn
+        self.tn_cancelled_in_tn = True
+        if self.state == 'cancel':
+            return 'already'
+        done = self.picking_ids.filtered(lambda p: p.state == 'done')
+        posted = self.invoice_ids.filtered(lambda m: m.state == 'posted')
+        if not done and not posted and not self.locked:
+            self._action_cancel()
+            self.message_post(body=_('Venta cancelada automáticamente: se canceló en Tienda Nube.'))
+            return 'cancelled'
+        if not first_time:
+            return 'review'
+        if self.tn_label_ids:
+            self._tn_cancel_labels_on_order_cancel()
+        reasons = []
+        if done:
+            reasons.append(_('transferencias hechas: %s') % ', '.join(done.mapped('name')))
+        if posted:
+            reasons.append(_('facturas publicadas: %s') % ', '.join(posted.mapped('name')))
+        if self.locked:
+            reasons.append(_('la orden está bloqueada'))
+        note = _('La orden se canceló en Tienda Nube pero no se canceló en Odoo (%s). Revisar devolución, '
+                 'nota de crédito o reintegro.') % '; '.join(reasons)
+        self.message_post(body=note)
+        self.activity_schedule(
+            'mail.mail_activity_data_todo', summary=_('Cancelada en Tienda Nube: revisar'), note=note,
+            user_id=self.user_id.id or self.env.ref('base.user_admin').id)
+        return 'review'
+
+    def _tn_cancel_labels_on_order_cancel(self):
+        """Al cancelar la venta en Odoo cancela sus etiquetas en TN. Nunca bloquea la cancelación."""
+        self.ensure_one()
+        try:
+            with self.env.cr.savepoint():
+                self._tn_refresh_labels()
+                canceled, errors = self.tn_label_ids._tn_cancel(message='Venta cancelada en Odoo')
+        except Exception as e:
+            _logger.warning('TN: no se pudieron cancelar las etiquetas de %s: %s', self.name, e)
+            self.env['tn.log'].create_log(
+                'Etiqueta TN: error al cancelar %s' % self.name, str(e),
+                'sale.order', self.id, 'error', traceback.format_exc())
+            self.message_post(body=_('No se pudo cancelar la etiqueta de envío en Tienda Nube: %s') % e)
+            return
+        for label, error in errors:
+            self.message_post(body=_('Tienda Nube no canceló la etiqueta %s: %s') % (label.label_id, error))
 
     def _tn_request_labels_from_picking(self, picking):
         """Pide la etiqueta al validar una transferencia, para que esté lista al imprimir.

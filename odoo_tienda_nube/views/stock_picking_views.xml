@@ -17,6 +17,7 @@
                 <separator/>
                 <filter string="TN: Envío" name="filter_tn_ship" domain="[('tn_delivery_type', '=', 'ship')]"/>
                 <filter string="TN: Retiro en local" name="filter_tn_pickup" domain="[('tn_delivery_type', '=', 'pickup')]"/>
+                <filter string="TN: Cancelada en Tienda Nube" name="filter_tn_cancelled" domain="[('tn_cancelled_in_tn', '=', True)]"/>
                 <separator/>
             </xpath>
         </field>
@@ -51,6 +52,8 @@
                 <div invisible="not tn_order" class="mb-2">
                     <field name="tn_order" invisible="1"/>
                     <field name="tn_delivery_type" invisible="1"/>
+                    <field name="tn_cancelled_in_tn" invisible="1"/>
+                    <span class="badge text-bg-danger ms-1" invisible="not tn_cancelled_in_tn">Cancelada en Tienda Nube: no despachar</span>
                     <span class="badge text-bg-info">Tienda Nube <field name="tn_order_number" class="ms-1"/></span>
                     <span class="badge text-bg-primary ms-1" invisible="tn_delivery_type != 'ship'">
                         Envío <field name="tn_delivery_info" class="ms-1"/></span>

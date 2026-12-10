@@ -2,6 +2,9 @@
 <templates xml:space="preserve">
     <t t-inherit="stock_barcode.MainComponent" t-inherit-mode="extension">
         <xpath expr="//div[hasclass('o_barcode_lines')]" position="before">
+            <div t-if="env.model.record and env.model.record.tn_cancelled_in_tn" class="o_tn_cancelled alert alert-danger m-0 rounded-0 py-1 px-2">
+                <i class="fa fa-ban me-1"/>Cancelada en Tienda Nube: no despachar
+            </div>
             <div t-if="env.model.tnDeliveryBadge" class="o_tn_delivery px-2 py-1 border-bottom">
                 <span t-attf-class="badge fs-6 {{env.model.tnDeliveryBadge.class}}">
                     Tienda Nube · <t t-esc="env.model.tnDeliveryBadge.label"/>
