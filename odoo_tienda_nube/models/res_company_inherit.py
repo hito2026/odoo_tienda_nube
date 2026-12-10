@@ -200,7 +200,7 @@ class TiendaNubeResCompanyInherit(models.Model):
         return {
             "Authentication": "bearer %s" % self.tiendanube_access_token,
             "Content-Type": "application/json",
-            "User-Agent": "Odoo by Devoo",
+            "User-Agent": "Odoo by Hitofusion",
         }
 
     def _tn_labels_request(self, method, path, **kwargs):
