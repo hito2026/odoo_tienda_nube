@@ -19,7 +19,7 @@
     "category": "Sale",
     "version": "18.0.1.1.0",
     "author": "Hitofusion",
-    "website": "https://devoo.io",
+    "website": "https://www.hitofusion.com",
     "license": "LGPL-3",
     "depends": [
         "odoo_tienda_nube",
