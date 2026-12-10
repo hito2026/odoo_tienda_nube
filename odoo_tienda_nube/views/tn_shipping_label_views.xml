@@ -22,6 +22,9 @@
                 <field name="company_id" optional="hide" groups="base.group_multi_company"/>
                 <button name="action_download" type="object" string="Descargar" icon="fa-download"
                         invisible="status not in ('READY_TO_USE', 'DOWNLOADED')"/>
+                <button name="action_tn_cancel" type="object" string="Cancelar" icon="fa-ban"
+                        invisible="status not in ('STARTED', 'IN_PROGRESS', 'READY_TO_USE', 'DOWNLOADED')"
+                        confirm="Se cancela la etiqueta en Tienda Nube (el transportista puede rechazarlo si ya fue despachada). ¿Continuar?"/>
             </tree>
         </field>
     </record>
@@ -68,6 +71,9 @@
                         confirm="Si la orden todavía no tiene etiqueta, se solicita al transportista en Tienda Nube (puede tener costo). ¿Continuar?"/>
                 <button name="action_tn_refresh_labels" string="Actualizar / descargar etiquetas" type="object"
                         class="btn-secondary ms-2" icon="fa-refresh" invisible="not tn_label_count"/>
+                <button name="action_tn_cancel_labels" string="Cancelar etiqueta" type="object"
+                        class="btn-secondary ms-2" icon="fa-ban" invisible="not tn_label_count"
+                        confirm="Se cancelan en Tienda Nube las etiquetas vigentes de la orden (el transportista puede rechazarlo si ya fue despachada). ¿Continuar?"/>
                 <button name="action_tn_mark_packed" string="Marcar empaquetado en TN" type="object"
                         class="btn-secondary ms-2" icon="fa-archive"
                         invisible="not id_tn or state not in ('sale', 'done')"
