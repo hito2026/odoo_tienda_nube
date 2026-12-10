@@ -4,7 +4,7 @@
     "summary": """
         Conector de Tienda Nube con Odoo""",
     "category": "Sale",
-    "version": "19.0.0.3.0",
+    "version": "19.0.0.4.0",
     "website": "https://devoo.io",
     "author": "Iván Arriola | Valentin Romero - Devoo",
     "license": "LGPL-3",
@@ -12,6 +12,7 @@
         "base",
         "stock",
         "sale_management",
+        "sale_stock",
         "account",
     ],
     "data": [
@@ -34,7 +35,9 @@
         "wizards/synchronize_products_wizard_view.xml",
         "wizards/mass_synchronize_products_wizard_view.xml",
         "views/webhook_tn_view.xml",
-        "views/res_company_inherit_view.xml",
+        "views/tn_store_views.xml",
+        "views/tn_product_binding_views.xml",
+        "views/stock_picking_inherit_views.xml",
         "views/menu_view.xml",
         "views/product_template_inherit_view.xml",
         "views/product_product_inherit_view.xml",

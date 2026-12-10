@@ -26,7 +26,7 @@ class TiendaNubeWebHook(http.Controller):
     def TiendaNubeWebHook(self, **kw):
 
         # Base neutralizada (duplicado de pruebas): no procesamos webhooks de Tienda Nube
-        if request.env['res.company'].sudo()._tn_sync_disabled():
+        if request.env['tn.store'].sudo()._tn_sync_disabled():
             return request.make_response(
                 json.dumps({"mensaje": "Sincronización deshabilitada: base de datos neutralizada"}),
                 headers={'Content-Type': 'application/json'},
@@ -65,25 +65,38 @@ class TiendaNubeWebHook(http.Controller):
                     'id_event_tn': data['id'],
                     'event': data['event'],
                     'store_id': data['store_id'],
+                    'tn_store_id': request.env['tn.store'].sudo()._tn_get_store(data.get('store_id')).id,
                 })
                 request.env.cr.commit()
 
             if 'code_event' in kw:
                 code_event = kw['code_event']
-                webhook = request.env['webhook.tn'].sudo().search([
-                    ('url','=',request.env['ir.config_parameter'].sudo().get_param('web.base.url') + '/webhook_tn/' + code_event)
-                    ],limit=1)
+                # La tienda sale del store_id que manda Tienda Nube: varias tiendas pueden
+                # apuntar a la misma URL de webhook.
+                store = request.env['tn.store'].sudo()._tn_get_store(data.get('store_id'))
+                webhook_url = request.env['ir.config_parameter'].sudo().get_param('web.base.url') + '/webhook_tn/' + code_event
+                Webhook = request.env['webhook.tn'].sudo()
+                webhook = Webhook.browse()
+                if store:
+                    webhook = Webhook.search([('url', '=', webhook_url), ('store_id', '=', store.id)], limit=1)
+                if not webhook:
+                    webhook = Webhook.search([('url', '=', webhook_url)], limit=1)
+                    # Solo si TN no informo la tienda se usa la del webhook: un store_id que
+                    # no esta configurado no se le atribuye a otra tienda.
+                    if not data.get('store_id'):
+                        store = webhook.store_id
                 exitoso = False
 
                 # Recordset de empresa para pasar la empresa en el contexto de creaciones
-                company_id = webhook.company_id if webhook.company_id else None
-                if webhook:
+                company_id = store.company_id if store else None
+                if webhook and not store:
+                    _logger.warning("Webhook de Tienda Nube de una tienda no configurada (store_id %s)", data.get('store_id'))
+                elif webhook:
+                    Template = request.env['product.template'].sudo().with_context(tn_store_id=store.id)
                     #CATEGORIAS
                     #category/updated
                     if webhook.event == 'category/updated':
-                        category = request.env['category.tn'].sudo().search([
-                            ('tn_id','=',data['id'])
-                            ],limit=1)
+                        category = store._tn_find_categories([data['id']])[:1]
                         if category:
                             category.sudo().with_company(company_id).update_category_tn_odoo()
                         exitoso = True
@@ -91,43 +104,41 @@ class TiendaNubeWebHook(http.Controller):
                     #category/created
                     elif webhook.event == 'category/created':
                         #Creamos la/s categoria/s nueva/s
-                        webhook.company_id.sudo().get_all_categories_tn()
+                        store.get_all_categories_tn()
                         exitoso = True
                     #category/deleted
                     elif webhook.event == 'category/deleted':
-                        category = request.env['category.tn'].sudo().search([
-                            ('tn_id','=',data['id'])
-                            ],limit=1)
+                        category = store._tn_find_categories([data['id']])[:1]
                         if category:
                             category.sudo().unlink()
                         exitoso = True
                     #PRODUCTOS
                     #product/deleted
                     elif webhook.event == 'product/deleted':
-                        product = request.env['product.template'].sudo().search([
-                            ('id_tn','=',data['id'])
-                            ],limit=1)
+                        product = store._tn_find_template(data['id'])
                         if product:
-                            product.sudo().write({
-                                'active': False,
-                                'name': product.name + ' #Producto eliminado desde Tienda Nube',
-                                'barcode': False,
-                                'default_code': False,
-                            })
+                            # Se borra solo el vinculo con esta tienda. El producto se archiva
+                            # recien cuando no queda publicado en ninguna otra tienda.
+                            product._tn_binding(store).unlink()
+                            if not product.tn_binding_ids:
+                                product.sudo().write({
+                                    'active': False,
+                                    'name': product.name + ' #Producto eliminado desde Tienda Nube',
+                                    'barcode': False,
+                                    'default_code': False,
+                                })
                         exitoso = True
                     #product/create
                     elif webhook.event == 'product/created':
                         try:
                             #Buscamos el producto en Odoo y si no existe lo creamos
-                            product = request.env['product.template'].sudo().search([
-                                ('id_tn','=',data['id'])
-                                ],limit=1)
+                            product = store._tn_find_template(data['id'])
                             if not product:
-                                product = request.env['product.template'].with_company(company_id).sudo().create({
-                                    'id_tn': data['id'],
+                                product = Template.with_company(company_id).create({
                                     'name': 'Nuevo Producto TN id: ' + str(data['id']),
                                 })
-                            product.sudo().with_company(company_id).create_update_product_from_tn()
+                                store._tn_bind_template(product, {'id_tn': str(data['id'])})
+                            product.with_context(tn_store_id=store.id).with_company(company_id).create_update_product_from_tn()
                             exitoso = True
                         except Exception as e:
                             return request.make_response(
@@ -137,14 +148,13 @@ class TiendaNubeWebHook(http.Controller):
                             )
                     #product/updated
                     elif webhook.event == 'product/updated':
-                        product = request.env['product.template'].sudo().search([
-                            ('id_tn','=',data['id'])
-                            ],limit=1)
+                        product = store._tn_find_template(data['id'])
                         # Para evitar un bucle infinito verificamos si el producto fue actualizado desde Odoo hacia tienda nube
-                        # con un tiempo de 2 min suponiendo que mas que esto no demorarian los webhooks
-                        if product and (odoo.fields.Datetime.now() - product.write_date).seconds > 120:
+                        # con un tiempo de 2 min suponiendo que mas que esto no demorarian los webhooks.
+                        # Si la tienda no recibe cambios de productos (otra tienda es la que manda), se ignora.
+                        if store.tn_update_odoo_from_tn and product and (odoo.fields.Datetime.now() - product.write_date).total_seconds() > 120:
                             try:
-                                product.sudo().with_company(company_id).create_update_product_from_tn()
+                                product.sudo().with_context(tn_store_id=store.id).with_company(company_id).create_update_product_from_tn()
                             except Exception as e:
                                 return request.make_response(
                                     json.dumps({"mensaje": "Error al actualizar el producto"}),
@@ -158,7 +168,7 @@ class TiendaNubeWebHook(http.Controller):
                         #Buscamos la orden en Odoo, si no existe la creamos; si esta en
                         #borrador (nueva o incompleta por una carrera con otro proceso)
                         #la (re)completamos con el JSON actual de Tienda Nube.
-                        order = request.env['sale.order'].with_company(company_id).sudo()._tn_find_or_create(data['id'])
+                        order = request.env['sale.order'].sudo()._tn_find_or_create(data['id'], store)
                         if order.state == 'draft':
                             order.sudo().with_company(company_id).create_order_from_tn()
                         exitoso = True
@@ -166,7 +176,7 @@ class TiendaNubeWebHook(http.Controller):
                     #order/paid
                     elif webhook.event == 'order/paid':
                         #Idem order/created: crea o refresca la orden en borrador.
-                        order = request.env['sale.order'].with_company(company_id).sudo()._tn_find_or_create(data['id'])
+                        order = request.env['sale.order'].sudo()._tn_find_or_create(data['id'], store)
                         if order.state == 'draft':
                             order.sudo().with_company(company_id).create_order_from_tn()
                         exitoso = True

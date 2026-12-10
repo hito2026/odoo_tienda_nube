@@ -19,6 +19,7 @@
                 <field name="attachment_id" optional="hide"/>
                 <field name="fulfillment_order_id" optional="hide"/>
                 <field name="label_id" optional="hide"/>
+                <field name="tn_store_id" optional="show"/>
                 <field name="company_id" optional="hide" groups="base.group_multi_company"/>
                 <button name="action_download" type="object" string="Descargar" icon="fa-download"
                         invisible="status not in ('READY_TO_USE', 'DOWNLOADED')"/>

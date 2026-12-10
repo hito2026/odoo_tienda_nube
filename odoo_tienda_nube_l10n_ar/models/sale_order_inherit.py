@@ -43,9 +43,9 @@ class SaleOrderTiendaNubeL10nArInherit(models.Model):
 
     def _tn_prepare_partner_vals(self, order):
         """Tienda Nube no informa la responsabilidad frente a ARCA, asi que el contacto se
-        crea con la que la compañia tenga configurada por defecto."""
+        crea con la que la tienda tenga configurada por defecto."""
         vals = super()._tn_prepare_partner_vals(order)
-        responsibility = self.company_id.tn_default_afip_responsibility_id
+        responsibility = self.tn_store_id.tn_default_afip_responsibility_id
         if responsibility and not vals.get('l10n_ar_afip_responsibility_type_id'):
             vals['l10n_ar_afip_responsibility_type_id'] = responsibility.id
         return vals
@@ -80,7 +80,7 @@ class SaleOrderTiendaNubeL10nArInherit(models.Model):
             if partner.l10n_ar_afip_responsibility_type_id:
                 return True
 
-        responsibility = self.company_id.tn_default_afip_responsibility_id
+        responsibility = self.tn_store_id.tn_default_afip_responsibility_id
         if not responsibility:
             return False
         partner.l10n_ar_afip_responsibility_type_id = responsibility
@@ -100,7 +100,7 @@ class SaleOrderTiendaNubeL10nArInherit(models.Model):
         La consulta va dentro de un savepoint para que un fallo a mitad de camino no deje
         la transaccion abortada y se caiga la orden entera."""
         self.ensure_one()
-        if not self.company_id.tn_update_partner_from_padron:
+        if not self.tn_store_id.tn_update_partner_from_padron:
             return False
         # get_data_from_padron_afip la aporta l10n_ar_edi_ux, que no es dependencia dura:
         # sin ese modulo el resto del puente (responsabilidad por defecto) sigue andando.

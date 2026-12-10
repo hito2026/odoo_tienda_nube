@@ -7,8 +7,7 @@
         <field name="binding_view_types">list</field>
         <field name="state">code</field>
         <field name="code"><![CDATA[
-        for record in records:
-        record.create_tn()
+records.create_tn()
         ]]></field>
     </record>
 
@@ -20,7 +19,7 @@
         <field name="binding_view_types">list</field>
         <field name="state">code</field>
         <field name="code"><![CDATA[
-        env.company.update_product_price_tn(records)
+records.update_price_tn()
         ]]></field>
     </record>
 
@@ -32,8 +31,7 @@
         <field name="binding_view_types">list</field>
         <field name="state">code</field>
         <field name="code"><![CDATA[
-        for record in records:
-        record.update_product_image_tn()
+records.update_product_image_tn()
         ]]></field>
     </record>
 
@@ -45,8 +43,19 @@
         <field name="binding_view_types">list</field>
         <field name="state">code</field>
         <field name="code"><![CDATA[
-        for record in records:
-        record.update_tn()
+records.update_tn()
+        ]]></field>
+    </record>
+
+    <record id="server_action_update_stock_tn" model="ir.actions.server">
+        <field name="name">Actualizar stock en Tienda Nube</field>
+        <field name="model_id" ref="product.model_product_template"/>
+        <field name="binding_model_id" ref="product.model_product_template"/>
+        <field name="binding_type">action</field>
+        <field name="binding_view_types">list</field>
+        <field name="state">code</field>
+        <field name="code"><![CDATA[
+records.update_stock_tn()
         ]]></field>
     </record>
 </odoo>

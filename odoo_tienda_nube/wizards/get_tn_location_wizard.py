@@ -7,27 +7,37 @@ class GetTnLocationWizard(models.TransientModel):
     _name = 'get.tn.location.wizard'
     _description = 'Wizard to get location from Tienda Nube'
 
+    store_id = fields.Many2one(
+        'tn.store', string='Tienda', required=True,
+        default=lambda self: self.env['tn.store']._tn_default_store())
     locations_ids = fields.One2many('get.tn.location.wizard.line', 'wizard_id', 'Ubicaciones en Tienda Nube')
 
     def set_location(self):
-        #Eliinamos los location_id_tn actuales
-        warehouse_ids = self.env['stock.warehouse'].search([('location_id_tn','!=',False)])
-        warehouse_ids.location_id_tn = False
+        # Reemplazamos los centros de distribucion de la tienda por los del asistente
+        self.store_id.location_ids.unlink()
+        Location = self.env['tn.store.location']
         for location in self.locations_ids:
-            if location.location_id and location.warehouse_id:
-                #Obtenemos solo el ID del chat location_id
-                location_id = location.location_id.split('ID:')[1].strip()
-                location.warehouse_id.location_id_tn = location_id
-            
+            if location.location_id_tn and location.warehouse_id:
+                Location.create({
+                    'store_id': self.store_id.id,
+                    'location_id_tn': location.location_id_tn,
+                    'name': location.location_id,
+                    'warehouse_id': location.warehouse_id.id,
+                })
+
     def get_all_location(self):
         self.locations_ids.unlink()
-        # NOTE: Utilizamos la compañia que tiene seleccionada el usuario actual o en caso contrario la compañia predeterminada de ese usuario
-        company = self.env.company if self.env.company else self.env.user.company_id
-        locations = company.get_location_tn()
+        locations = self.store_id.get_location_tn() or []
+        current = {l.location_id_tn: l.warehouse_id for l in self.store_id.location_ids}
         for location in locations:
-            self.locations_ids.create({'wizard_id': self.id, 'location_id': location['name']['es_AR'] + ' | ' + location['address']['city'] + ' | ID:' + location['id']})
+            location_id_tn = str(location['id'])
+            self.locations_ids.create({
+                'wizard_id': self.id,
+                'location_id': location['name']['es_AR'] + ' | ' + location['address']['city'] + ' | ID:' + location_id_tn,
+                'location_id_tn': location_id_tn,
+                'warehouse_id': current.get(location_id_tn, self.env['stock.warehouse']).id,
+            })
 
-        
         # Retorna una acción de recarga para mantener el wizard abierto
         return {
             'type': 'ir.actions.act_window',
@@ -39,7 +49,9 @@ class GetTnLocationWizard(models.TransientModel):
 
 class GetTnLocationWizardLine(models.TransientModel):
     _name = 'get.tn.location.wizard.line'
+    _description = 'Linea del asistente de almacenes de Tienda Nube'
 
     wizard_id = fields.Many2one('get.tn.location.wizard', 'Wizard')
     location_id = fields.Char('ID de Almancen en Tienda Nube', help="ID de Almancen en Tienda Nube", copy=False)
+    location_id_tn = fields.Char('ID en Tienda Nube')
     warehouse_id = fields.Many2one('stock.warehouse', 'Almacen')

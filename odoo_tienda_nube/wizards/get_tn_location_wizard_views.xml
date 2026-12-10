@@ -8,6 +8,9 @@
                 <form string="Asignar ID de Almacenes">
                         <h3>Sincroniza los almacenes correspondientes</h3>
                         <group>
+                            <field name="store_id" options="{'no_create': True}"/>
+                        </group>
+                        <group>
                             <field name="locations_ids">
                                 <list string="Almacenes" create="0" editable="top">
                                     <field name="location_id" readonly="1"/>

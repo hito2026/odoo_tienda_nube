@@ -18,6 +18,15 @@ class TnPaymentMethodMapping(models.Model):
         required=True,
         default=lambda self: self.env.company,
     )
+    tn_store_id = fields.Many2one(
+        "tn.store",
+        string="Tienda",
+        index=True,
+        ondelete="cascade",
+        domain="[('company_id', '=', company_id)]",
+        help="Tienda a la que aplica el mapeo. Vacio: aplica a todas las tiendas de la compañia "
+             "que no tengan un mapeo propio para ese metodo de pago.",
+    )
     payment_method_tn = fields.Char(string="Metodo de Pago TN", required=True)
     gateway_tn = fields.Char(string="Gateway TN", default="")
     journal_id = fields.Many2one(
@@ -31,8 +40,8 @@ class TnPaymentMethodMapping(models.Model):
     _sql_constraints = [
         (
             "tn_payment_method_mapping_unique",
-            "unique(company_id, payment_method_tn, gateway_tn)",
-            "Ya existe un mapeo para este metodo y gateway en la compania.",
+            "unique(company_id, tn_store_id, payment_method_tn, gateway_tn)",
+            "Ya existe un mapeo para este metodo y gateway en la tienda.",
         )
     ]
 

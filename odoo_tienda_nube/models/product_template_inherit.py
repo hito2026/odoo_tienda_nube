@@ -9,11 +9,11 @@ _logger = logging.getLogger(__name__)
 class TiendaNubeProductTemplateInherit(models.Model):
     _inherit = "product.template"
 
-    id_tn = fields.Char('ID Tienda Nube', help="ID de Tienda Nube", copy=False)
-    envio_gratis_tn = fields.Boolean('Envio Gratis Tienda Nube', help="Indica si el producto tiene envio gratis en Tienda Nube")
-    mostrar_en_tienda_tn = fields.Boolean('Mostrar en Tienda Nube', help="Indica si el producto se mostrará en Tienda Nube")
-    categoria_tn_ids = fields.Many2many('category.tn', string='Categorias Tienda Nube', help="Categorias de Tienda Nube")
-    canonical_url = fields.Char('URL Publica', help="URL Publica del producto en Tienda Nube")
+    tn_binding_ids = fields.One2many(
+        'tn.product.binding', 'product_tmpl_id', string='Tiendas de Tienda Nube',
+        help="Tiendas de Tienda Nube en las que está (o se va a crear) el producto, con la "
+             "publicación, el envío gratis y las categorías de cada una.")
+    tn_store_count = fields.Integer('Tiendas TN', compute='_compute_tn_store_count')
     #Campos de variables
     stock_ilimitado_tn = fields.Boolean('Stock Ilimitado en Tienda Nube', help="Stock Ilimitado en Tienda Nube", compute='_compute_stock_ilimitado_tn', inverse='_set_stock_ilimitado_tn')
     tn_pausar_stock_producto = fields.Boolean('Pausar sincronización de stock', help="Si esta activo este producto no sincroniza su stock con Tienda Nube (el resto de los datos del producto sigue sincronizando con normalidad)", compute='_compute_tn_pausar_stock_producto', inverse='_set_tn_pausar_stock_producto')
@@ -251,90 +251,106 @@ class TiendaNubeProductTemplateInherit(models.Model):
                 raise ValidationError(_("No se puede borrar el producto de envío de Tienda Nube"))
         return super(TiendaNubeProductTemplateInherit, self).unlink()
 
+    @api.depends('tn_binding_ids.id_tn')
+    def _compute_tn_store_count(self):
+        for template in self:
+            template.tn_store_count = len(template.tn_binding_ids.filtered('id_tn'))
+
+    def _tn_binding(self, store):
+        """Vinculo de la plantilla con la tienda (vacio si no esta vinculada)."""
+        self.ensure_one()
+        return self.sudo().with_context(active_test=False).tn_binding_ids.filtered(
+            lambda b: b.store_id == store)[:1]
+
+    def _tn_bindings_to_create(self):
+        """Vinculos sin ID de TN de los productos, para "Crear en Tienda Nube".
+
+        Si un producto no tiene ninguna tienda cargada y su compañia tiene una sola, se
+        agrega esa: con una sola tienda el boton funciona como antes, sin pasos extra."""
+        Store = self.env['tn.store']
+        bindings = self.env['tn.product.binding']
+        for product in self:
+            if not product.tn_binding_ids:
+                stores = Store.search([('company_id', 'in', (product.company_id or self.env.company).ids)])
+                if len(stores) != 1:
+                    raise ValidationError(_(
+                        "El producto %s no tiene tiendas cargadas. Agregá en la solapa Tienda Nube "
+                        "las tiendas en las que se tiene que publicar.") % product.display_name)
+                stores._tn_bind_template(product)
+            bindings |= product.tn_binding_ids.filtered(lambda b: not b.id_tn)
+        return bindings
+
     # Metodo de actualizacion de imagenes desde Odoo a TN
     def update_product_image_tn(self):
-        for product in self:
-            if product.id_tn:
-                # NOTE: Utilizamos la compañia que tiene seleccionada el usuario actual o en caso contrario la compañia predeterminada de ese usuario
-                company = self.env.company if self.env.company else self.env.user.company_id
-                company.update_product_images_tn(product)
+        for binding in self.tn_binding_ids.filtered('id_tn'):
+            binding.store_id.update_product_images_tn(binding.product_tmpl_id)
 
     # Metodo de actualizacion desde Odoo a TN
     def update_tn(self):
-        for product in self:
-            if product.id_tn:
-                # NOTE: Utilizamos la compañia que tiene seleccionada el usuario actual o en caso contrario la compañia predeterminada de ese usuario
-                company = self.env.company if self.env.company else self.env.user.company_id
-                company.update_product_tn(product)
-    
+        for binding in self.tn_binding_ids.filtered('id_tn'):
+            binding.store_id.update_product_tn(binding.product_tmpl_id)
+
     # Metodo de actualizacion de precio desde Odoo a TN
     def update_price_tn(self):
-        for product in self:
-            if product.id_tn:
-                # NOTE: Utilizamos la compañia que tiene seleccionada el usuario actual o en caso contrario la compañia predeterminada de ese usuario
-                company = self.env.company if self.env.company else self.env.user.company_id
-                company.update_product_price_tn(product)
+        bindings = self.tn_binding_ids.filtered('id_tn')
+        for store in bindings.store_id:
+            store.update_product_price_tn(bindings.filtered(lambda b: b.store_id == store).product_tmpl_id)
 
     # Metodo de actualizacion de stock desde Odoo a TN
     def update_stock_tn(self):
-        for product in self:
-            if product.id_tn:
-                # NOTE: Utilizamos la compañia que tiene seleccionada el usuario actual o en caso contrario la compañia predeterminada de ese usuario
-                company = self.env.company if self.env.company else self.env.user.company_id
-                #Obtenemos los almacenes de la compañia que tenga location_id_tn
-                warehouses = self.env['stock.warehouse'].search([('location_id_tn', '!=', False)])
-                location_id_tn = []
-                for warehouse in warehouses:
-                    location_id_tn.append(warehouse.location_id_tn)
-                if len(location_id_tn) == 0:
-                    return
+        bindings = self.tn_binding_ids.filtered('id_tn')
+        for store in bindings.store_id:
+            if not store.location_ids.filtered('warehouse_id'):
+                continue
+            store.update_product_stock_tn(bindings.filtered(lambda b: b.store_id == store).product_tmpl_id)
 
-                company.update_product_stock_tn(product, location_id_tn)
-
-    # Metodo para crear el producto en TN
+    # Metodo para crear el producto en las tiendas TN en las que todavia no esta
     def create_tn(self):
-        for product in self:
-            if not product.id_tn:
-                # NOTE: Utilizamos la compañia que tiene seleccionada el usuario actual o en caso contrario la compañia predeterminada de ese usuario
-                company = self.env.company if self.env.company else self.env.user.company_id
-                company.create_product_tn(product)
+        for binding in self._tn_bindings_to_create():
+            binding.store_id.create_product_tn(binding.product_tmpl_id)
 
-    # Metodo para desvincular producto de Tienda Nube
+    # Metodo para desvincular producto de Tienda Nube (de todas sus tiendas)
     def unlink_tn(self):
-        for product in self:
-            for v in product.product_variant_ids:
-                v.write({
-                    'product_id_tn': False,
-                })
+        self.sudo().tn_binding_ids.unlink()
 
-            product.write({
-                'id_tn': False,
-            })
+    def _tn_context_store(self):
+        """Tienda con la que se trabaja: la del contexto (webhooks, importaciones), si no la
+        unica tienda vinculada del producto, si no la tienda por defecto de la compañia."""
+        Store = self.env['tn.store'].sudo()
+        if self.env.context.get('tn_store_id'):
+            return Store.browse(self.env.context['tn_store_id'])
+        stores = self.tn_binding_ids.filtered('id_tn').store_id
+        if len(stores) == 1:
+            return stores
+        if self.env.context.get('company_id'):
+            company = self.env['res.company'].browse(self.env.context['company_id'])
+        else:
+            company = self.env.company
+        store = Store._tn_default_store(company)
+        if not store:
+            raise ValidationError(_("No hay ninguna tienda de Tienda Nube configurada para %s.") % company.name)
+        return store
 
     # Metodo para crear/actualizar producto en Odoo desde TN por medio de id GET /products/{id}
     def create_update_product_from_tn(self):
-
-        if self.env.context.get('company_id'):
-            company = self.env['res.company'].browse(self.env.context.get('company_id'))
-        else:
-            # NOTE: Utilizamos la compañia que tiene seleccionada el usuario actual o en caso contrario la compañia predeterminada de ese usuario
-            company = self.env.company if self.env.company else self.env.user.company_id
+        self.ensure_one()
+        store = self._tn_context_store()
+        binding = self._tn_binding(store)
+        if not binding.id_tn:
+            raise ValidationError(_("El producto %s no está vinculado a la tienda %s.") % (self.display_name, store.name))
         # Primero creamos todas las categorias en Odoo por si tenemos alguna faltante
-        company.get_all_categories_tn()
+        store.get_all_categories_tn()
 
         # Creamos el producto
-        headers = company.get_headers_tn()
-        url = "https://api.tiendanube.com/v1/%s/products/%s" % (company.tiendanube_id, self.id_tn)
-        
+        headers = store.get_headers_tn()
+        url = store._tn_url("/products/%s" % binding.id_tn)
+
 
         response = requests.get(url, headers=headers)
         if response.status_code == 200:
             product = response.json()
 
-            categoria_tn_ids = []
-            for category in product['categories']:
-                category_odoo = self.env['category.tn'].search([('tn_id', '=', category['id'])])
-                categoria_tn_ids.append(category_odoo.id)
+            categoria_tn_ids = store._tn_find_categories([c['id'] for c in product['categories']]).ids
 
             #Asignamos la primer imagen al producto
             #Buscamos imagen la cual se encuentra en list images con el id que tenemos en variant['image_id']
@@ -350,10 +366,12 @@ class TiendaNubeProductTemplateInherit(models.Model):
 
             self.name = product['name']['es']
             self.description_sale = product['description']['es']
-            self.id_tn = product['id']
-            self.envio_gratis_tn = product['free_shipping']
-            self.mostrar_en_tienda_tn = product['published']
-            self.categoria_tn_ids = [(6, 0, categoria_tn_ids)]
+            binding.write({
+                'free_shipping': product['free_shipping'],
+                'published': product['published'],
+                'category_ids': [(6, 0, categoria_tn_ids)],
+                'canonical_url': product.get('canonical_url'),
+            })
             self.image_1920 = image_template_base64
             self.type = 'consu' if product['requires_shipping'] else 'service'
             self.is_storable = True if product['requires_shipping'] else False
@@ -447,11 +465,9 @@ class TiendaNubeProductTemplateInherit(models.Model):
                     product_barcode_exist = self.env['product.product'].sudo().search([('barcode', '=', variant['barcode'])])
                     
                     product_variant_odoo.sudo().write({
-                        'product_id_tn': variant['id'],
                         'list_price': float(variant['price']) if variant['price'] else 0,
                         #'standard_price': float(variant['cost']) if variant['cost'] else 0, TODO al estar relacionado con Almacen el costo da error de permisos al actualizar
                         'precio_promocional_tn': float(variant['promotional_price']) if variant['promotional_price'] else 0,
-                        'tn_promotional_price_sent': float(variant['promotional_price']) if variant['promotional_price'] else 0,
                         'alto_tn': float(variant['height']),
                         'ancho_tn': float(variant['width']),
                         'profundidad_tn': float(variant['depth']),
@@ -462,6 +478,8 @@ class TiendaNubeProductTemplateInherit(models.Model):
                         'barcode': variant['barcode'] if not product_barcode_exist else False,
                         'default_code': variant['sku'],
                     })
+                    promo = float(variant['promotional_price']) if variant['promotional_price'] else 0
+                    store._tn_bind_variant(product_variant_odoo, variant['id'], promo_sent=promo)
 
 
 

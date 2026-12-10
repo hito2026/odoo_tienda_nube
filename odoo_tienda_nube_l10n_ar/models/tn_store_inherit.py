@@ -1,14 +1,14 @@
 from odoo import fields, models
 
 
-class TiendaNubeResCompanyL10nArInherit(models.Model):
-    _inherit = "res.company"
+class TnStoreL10nArInherit(models.Model):
+    _inherit = "tn.store"
 
     tn_default_afip_responsibility_id = fields.Many2one(
         'l10n_ar.afip.responsibility.type',
         string='Responsabilidad ARCA por defecto (TN)',
         help="Responsabilidad frente a ARCA/AFIP que se asigna a los contactos creados a "
-             "partir de una orden de Tienda Nube. Tienda Nube no informa este dato, y sin el "
+             "partir de una orden de esta tienda. Tienda Nube no informa este dato, y sin el "
              "la factura no puede determinar el tipo de comprobante. Lo habitual es "
              "'Consumidor Final'. Si se activa la consulta al padron y el contacto tiene "
              "CUIT, la responsabilidad que devuelve ARCA pisa a esta.",

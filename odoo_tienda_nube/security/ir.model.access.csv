@@ -19,3 +19,9 @@ access_product_image_tn,product_image_tn,model_product_image_tn,base.group_user,
 access_create_orders_by_date_wizard,create_orders_by_date_wizard,model_create_orders_by_date_wizard,base.group_user,1,1,1,1
 access_test_connection_tn_wizard,test_connection_tn_wizard,model_test_connection_tn_wizard,base.group_user,1,1,1,1
 access_tn_shipping_label,tn_shipping_label,model_tn_shipping_label,base.group_user,1,1,1,1
+access_tn_store_user,tn_store_user,model_tn_store,base.group_user,1,0,0,0
+access_tn_store_system,tn_store_system,model_tn_store,base.group_system,1,1,1,1
+access_tn_store_location_user,tn_store_location_user,model_tn_store_location,base.group_user,1,0,0,0
+access_tn_store_location_system,tn_store_location_system,model_tn_store_location,base.group_system,1,1,1,1
+access_tn_product_binding,tn_product_binding,model_tn_product_binding,base.group_user,1,1,1,1
+access_tn_product_variant_binding,tn_product_variant_binding,model_tn_product_variant_binding,base.group_user,1,1,1,1

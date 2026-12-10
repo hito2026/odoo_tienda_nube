@@ -8,7 +8,7 @@ class StockPickingTnAutoAccount(models.Model):
     def _tn_should_trigger_auto_flow(self, order):
         self.ensure_one()
 
-        mode = order.company_id.tn_auto_invoice_trigger or "out"
+        mode = order.tn_store_id.tn_auto_invoice_trigger or "out"
         is_outgoing = self.picking_type_id.code == "outgoing"
         is_internal = self.picking_type_id.code == "internal"
 

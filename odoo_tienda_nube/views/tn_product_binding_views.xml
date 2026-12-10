@@ -1,0 +1,102 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<odoo>
+    <record id="view_tn_product_binding_list" model="ir.ui.view">
+        <field name="name">tn.product.binding.list</field>
+        <field name="model">tn.product.binding</field>
+        <field name="arch" type="xml">
+            <list editable="bottom" create="false">
+                <field name="store_id" readonly="1"/>
+                <field name="product_tmpl_id" readonly="1"/>
+                <field name="id_tn" optional="show"/>
+                <field name="published"/>
+                <field name="free_shipping"/>
+                <field name="category_ids" widget="many2many_tags" options="{'no_create': True}" optional="show"/>
+                <field name="canonical_url" widget="url" optional="hide"/>
+                <field name="company_id" groups="base.group_multi_company" optional="hide"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_tn_product_binding_search" model="ir.ui.view">
+        <field name="name">tn.product.binding.search</field>
+        <field name="model">tn.product.binding</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="product_tmpl_id"/>
+                <field name="store_id"/>
+                <field name="id_tn"/>
+                <filter name="published_tn" string="Publicados en TN" domain="[('id_tn', '!=', False)]"/>
+                <filter name="pending_tn" string="Pendientes de crear" domain="[('id_tn', '=', False)]"/>
+                <separator/>
+                <filter name="visible" string="Visibles en la tienda" domain="[('published', '=', True)]"/>
+                <filter name="hidden" string="Ocultos en la tienda" domain="[('published', '=', False)]"/>
+                <filter name="free_shipping" string="Envío gratis" domain="[('free_shipping', '=', True)]"/>
+                <group>
+                    <filter name="group_store" string="Tienda" context="{'group_by': 'store_id'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_open_tn_product_binding" model="ir.actions.act_window">
+        <field name="name">Productos por tienda</field>
+        <field name="res_model">tn.product.binding</field>
+        <field name="view_mode">list</field>
+        <field name="context">{'search_default_group_store': 1}</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Todavía no hay productos vinculados a una tienda</p>
+            <p>Se vinculan desde la solapa Tienda Nube del producto o con "Sincronizar Masivamente Productos TN-Odoo".
+               Desde esta lista se puede filtrar por tienda y usar Acciones para actualizar o desvincular solo en esa tienda.</p>
+        </field>
+    </record>
+
+    <!-- Acciones masivas: solo actuan en la tienda de cada vinculo seleccionado -->
+    <record id="server_action_binding_create_tn" model="ir.actions.server">
+        <field name="name">Crear en esta tienda</field>
+        <field name="model_id" ref="model_tn_product_binding"/>
+        <field name="binding_model_id" ref="model_tn_product_binding"/>
+        <field name="binding_view_types">list</field>
+        <field name="state">code</field>
+        <field name="code">records.action_create_tn()</field>
+    </record>
+    <record id="server_action_binding_update_tn" model="ir.actions.server">
+        <field name="name">Actualizar en esta tienda</field>
+        <field name="model_id" ref="model_tn_product_binding"/>
+        <field name="binding_model_id" ref="model_tn_product_binding"/>
+        <field name="binding_view_types">list</field>
+        <field name="state">code</field>
+        <field name="code">records.action_update_tn()</field>
+    </record>
+    <record id="server_action_binding_update_price_tn" model="ir.actions.server">
+        <field name="name">Actualizar precio en esta tienda</field>
+        <field name="model_id" ref="model_tn_product_binding"/>
+        <field name="binding_model_id" ref="model_tn_product_binding"/>
+        <field name="binding_view_types">list</field>
+        <field name="state">code</field>
+        <field name="code">records.action_update_price_tn()</field>
+    </record>
+    <record id="server_action_binding_update_stock_tn" model="ir.actions.server">
+        <field name="name">Actualizar stock en esta tienda</field>
+        <field name="model_id" ref="model_tn_product_binding"/>
+        <field name="binding_model_id" ref="model_tn_product_binding"/>
+        <field name="binding_view_types">list</field>
+        <field name="state">code</field>
+        <field name="code">records.action_update_stock_tn()</field>
+    </record>
+    <record id="server_action_binding_update_images_tn" model="ir.actions.server">
+        <field name="name">Actualizar imágenes en esta tienda</field>
+        <field name="model_id" ref="model_tn_product_binding"/>
+        <field name="binding_model_id" ref="model_tn_product_binding"/>
+        <field name="binding_view_types">list</field>
+        <field name="state">code</field>
+        <field name="code">records.action_update_images_tn()</field>
+    </record>
+    <record id="server_action_binding_unlink_tn" model="ir.actions.server">
+        <field name="name">Desvincular de esta tienda</field>
+        <field name="model_id" ref="model_tn_product_binding"/>
+        <field name="binding_model_id" ref="model_tn_product_binding"/>
+        <field name="binding_view_types">list</field>
+        <field name="state">code</field>
+        <field name="code">action = records.action_unlink_tn()</field>
+    </record>
+</odoo>

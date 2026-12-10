@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<odoo>
+    <record id="view_picking_form_tn_store" model="ir.ui.view">
+        <field name="name">stock.picking.form.tn.store</field>
+        <field name="model">stock.picking</field>
+        <field name="inherit_id" ref="stock.view_picking_form"/>
+        <field name="arch" type="xml">
+            <field name="origin" position="after">
+                <field name="tn_store_id" invisible="not tn_store_id"/>
+            </field>
+        </field>
+    </record>
+
+    <record id="view_picking_list_tn_store" model="ir.ui.view">
+        <field name="name">stock.picking.list.tn.store</field>
+        <field name="model">stock.picking</field>
+        <field name="inherit_id" ref="stock.vpicktree"/>
+        <field name="arch" type="xml">
+            <field name="origin" position="after">
+                <field name="tn_store_id" optional="hide"/>
+            </field>
+        </field>
+    </record>
+
+    <record id="view_picking_search_tn_store" model="ir.ui.view">
+        <field name="name">stock.picking.search.tn.store</field>
+        <field name="model">stock.picking</field>
+        <field name="inherit_id" ref="stock.view_picking_internal_search"/>
+        <field name="arch" type="xml">
+            <field name="origin" position="after">
+                <field name="tn_store_id"/>
+            </field>
+            <xpath expr="//search" position="inside">
+                <filter name="tn_orders" string="Tienda Nube" domain="[('tn_store_id', '!=', False)]"/>
+                <filter name="group_tn_store" string="Tienda Nube" context="{'group_by': 'tn_store_id'}"/>
+            </xpath>
+        </field>
+    </record>
+</odoo>

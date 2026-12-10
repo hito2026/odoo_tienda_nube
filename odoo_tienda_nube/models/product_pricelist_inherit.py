@@ -11,11 +11,11 @@ class TiendaNubeProductPricelistInherit(models.Model):
     tn_is_tn_pricelist = fields.Boolean(
         'Es lista de Tienda Nube',
         compute='_compute_tn_is_tn_pricelist',
-        help="Indica si la lista esta configurada como Lista de Precios Tienda Nube en alguna compañia",
+        help="Indica si la lista esta configurada como Lista de Precios de alguna tienda de Tienda Nube",
     )
 
     def _tn_get_tn_pricelists(self):
-        return self.env['res.company'].sudo().search([('tn_pricelist_id', '!=', False)]).tn_pricelist_id
+        return self.env['tn.store'].sudo().search([('tn_pricelist_id', '!=', False)]).tn_pricelist_id
 
     def _compute_tn_is_tn_pricelist(self):
         tn_pricelists = self._tn_get_tn_pricelists()

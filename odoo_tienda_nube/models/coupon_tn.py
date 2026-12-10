@@ -28,7 +28,54 @@ class CouponTn(models.Model):
     min_price = fields.Float('Min Price')
     used = fields.Integer('Usado', default=0)
     categoria_tn_ids = fields.Many2many('category.tn', string='Categorias Tienda Nube', help="Categorias de Tienda Nube")
+    store_id = fields.Many2one(
+        'tn.store', string='Tienda', index=True, ondelete='cascade',
+        default=lambda self: self.env['tn.store']._tn_default_store())
     company_id = fields.Many2one('res.company', string='Compañía', default=lambda self: self.env.company, required=True, index=True)
+
+    @api.onchange('store_id')
+    def _onchange_store_id(self):
+        if self.store_id:
+            self.company_id = self.store_id.company_id
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        for vals in vals_list:
+            if vals.get('store_id') and not vals.get('company_id'):
+                vals['company_id'] = self.env['tn.store'].browse(vals['store_id']).company_id.id
+        return super().create(vals_list)
+
+    @api.model
+    def _tn_create_or_update_from_tn(self, store, coupon, update=True):
+        """Cupon de la tienda a partir del JSON de Tienda Nube: lo crea si no existe y,
+        con update, actualiza sus datos."""
+        Coupon = self.sudo()
+        coupon_odoo = Coupon.search([('store_id', '=', store.id), ('id_tn', '=', str(coupon['id']))], limit=1)
+        vals = {
+            'name': coupon['code'],
+            'type_tn': coupon['type'],
+            'value': coupon['value'],
+            'valid': coupon['valid'],
+            'max_use': coupon['max_uses'],
+            'includes_shipping': coupon['includes_shipping'],
+            'min_price': coupon['min_price'],
+            'start_date': coupon['start_date'],
+            'end_date': coupon['end_date'],
+        }
+        if 'used' in coupon:
+            vals['used'] = coupon['used']
+        if not coupon_odoo:
+            coupon_odoo = Coupon.create(dict(
+                vals, id_tn=str(coupon['id']), store_id=store.id, company_id=store.company_id.id))
+        elif update:
+            coupon_odoo.write(vals)
+        return coupon_odoo
+
+    def _tn_get_store(self):
+        self.ensure_one()
+        if not self.store_id:
+            raise UserError(_('El cupon %s no tiene tienda de Tienda Nube asignada.') % self.name)
+        return self.store_id
 
     @api.constrains('start_date', 'end_date')
     def _check_dates(self):
@@ -56,10 +103,9 @@ class CouponTn(models.Model):
 
     # Editamos cupon en TN PUT /coupons
     def write_coupon_tn(self):
-        # NOTE: Utilizamos la compañia que tiene seleccionada el usuario actual o en caso contrario la compañia predeterminada de ese usuario
-        company = self.env.company if self.env.company else self.env.user.company_id
-        url = "https://api.tiendanube.com/v1/%s/coupons/%s" % (company.tiendanube_id, self.id_tn)
-        headers = company.get_headers_tn()
+        store = self._tn_get_store()
+        url = store._tn_url("/coupons/%s" % self.id_tn)
+        headers = store.get_headers_tn()
         category = []
         for c in self.categoria_tn_ids:
             category.append(c.tn_id)
@@ -81,7 +127,7 @@ class CouponTn(models.Model):
         if response.status_code == 200:
             data = response.json()
             # Creamos log de TN
-            self.env['tn.log'].create_log(
+            store._tn_log(
                 name='Cupon editado en Tienda Nube con id %s' % self.id_tn,
                 message=data,
                 model='coupon.tn',
@@ -99,7 +145,7 @@ class CouponTn(models.Model):
             }
         else:
             # Creamos log de TN
-            self.env['tn.log'].create_log(
+            store._tn_log(
                 name='Error al editar cupon',
                 message=response.text,
                 model='coupon.tn',
@@ -112,10 +158,9 @@ class CouponTn(models.Model):
     
     # Creamos cupon en TN POST /coupons
     def create_coupon_tn(self):
-        # NOTE: Utilizamos la compañia que tiene seleccionada el usuario actual o en caso contrario la compañia predeterminada de ese usuario
-        company = self.env.company if self.env.company else self.env.user.company_id
-        url = "https://api.tiendanube.com/v1/%s/coupons" % company.tiendanube_id
-        headers = company.get_headers_tn()
+        store = self._tn_get_store()
+        url = store._tn_url("/coupons")
+        headers = store.get_headers_tn()
         category = []
         for c in self.categoria_tn_ids:
             category.append(c.tn_id)
@@ -136,7 +181,7 @@ class CouponTn(models.Model):
             data = response.json()
             self.id_tn = data.get('id')
             # Creamos log de TN
-            self.env['tn.log'].create_log(
+            store._tn_log(
                 name='Cupon creado en Tienda Nube con id %s' % self.id_tn,
                 message=data,
                 model='coupon.tn',
@@ -145,7 +190,7 @@ class CouponTn(models.Model):
             )
         else:
             # Creamos log de TN
-            self.env['tn.log'].create_log(
+            store._tn_log(
                 name='Error al crear cupon',
                 message=response.text,
                 model='coupon.tn',

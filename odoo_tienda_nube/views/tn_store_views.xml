@@ -1,0 +1,136 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<odoo>
+    <record id="view_tn_store_form" model="ir.ui.view">
+        <field name="name">tn.store.form</field>
+        <field name="model">tn.store</field>
+        <field name="arch" type="xml">
+            <form string="Tienda de Tienda Nube">
+                <header>
+                    <button name="action_test_connection_tn" type="object" string="🔗 Probar Conexión" class="oe_highlight"/>
+                </header>
+                <sheet>
+                    <widget name="web_ribbon" title="Archivada" bg_color="text-bg-danger" invisible="active"/>
+                    <div class="oe_title">
+                        <label for="name"/>
+                        <h1><field name="name" placeholder="Ej: Tienda mayorista"/></h1>
+                    </div>
+                    <group>
+                        <group string="Conexión">
+                            <field name="active" invisible="1"/>
+                            <field name="company_id" groups="base.group_multi_company" options="{'no_create': True}"/>
+                            <field name="company_id" invisible="1"/>
+                            <field name="tiendanube_id"/>
+                            <field name="tiendanube_access_token" password="True" groups="base.group_system"/>
+                        </group>
+                        <group string="Ventas">
+                            <field name="tn_config_confirmation_sale"/>
+                            <field name="order_name_prefix"/>
+                            <field name="team_id" options="{'no_create': True}"/>
+                            <field name="tn_pricelist_id" options="{'no_create': True, 'no_create_edit': True}" required="tiendanube_id"/>
+                            <field name="tn_config_update_product_price_cron"/>
+                            <field name="tn_type_tax"/>
+                            <field name="tn_force_tax_ids" widget="many2many_tags"
+                                   domain="[('type_tax_use', '=', 'sale'), ('company_id', 'parent_of', company_id)]"
+                                   options="{'no_create': True, 'no_create_edit': True}"/>
+                        </group>
+                    </group>
+                    <notebook>
+                        <page name="stock" string="Stock">
+                            <group>
+                                <group>
+                                    <field name="tn_config_stock"/>
+                                    <field name="tn_stock_location_ids" widget="many2many_tags"/>
+                                    <field name="tn_config_stock_realtime" invisible="tn_pausar_stock_tn"/>
+                                    <field name="tn_pausar_stock_tn" invisible="tn_config_stock_realtime"/>
+                                </group>
+                            </group>
+                            <field name="location_ids" nolabel="1">
+                                <list editable="bottom">
+                                    <field name="name"/>
+                                    <field name="location_id_tn"/>
+                                    <field name="warehouse_id" options="{'no_create': True}"/>
+                                </list>
+                            </field>
+                        </page>
+                        <page name="products" string="Sincronización de productos">
+                            <group>
+                                <group>
+                                    <field name="tn_update_odoo_from_tn"/>
+                                    <field name="update_product_tn_name" />
+                                    <field name="update_product_tn_categories" />
+                                    <field name="update_product_tn_promotional_price" />
+                                    <field name="update_product_tn_dimensions" />
+                                    <field name="update_product_tn_sku" />
+                                    <field name="update_product_tn_mpn" />
+                                </group>
+                                <group>
+                                    <field name="update_product_tn_age_group" />
+                                    <field name="update_product_tn_gender" />
+                                    <field name="update_product_tn_cost" />
+                                    <field name="update_product_tn_description" />
+                                    <field name="update_product_tn_published" />
+                                    <field name="update_product_tn_free_shipping" />
+                                    <field name="update_product_tn_images" />
+                                </group>
+                            </group>
+                        </page>
+                    </notebook>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_tn_store_list" model="ir.ui.view">
+        <field name="name">tn.store.list</field>
+        <field name="model">tn.store</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="sequence" widget="handle"/>
+                <field name="name"/>
+                <field name="tiendanube_id"/>
+                <field name="company_id" groups="base.group_multi_company"/>
+                <field name="tn_pricelist_id"/>
+                <field name="tn_config_stock_realtime" optional="show"/>
+                <field name="tn_pausar_stock_tn" optional="show"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_tn_store_search" model="ir.ui.view">
+        <field name="name">tn.store.search</field>
+        <field name="model">tn.store</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="name"/>
+                <field name="tiendanube_id"/>
+                <filter name="archived" string="Archivadas" domain="[('active', '=', False)]"/>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_open_tn_store" model="ir.actions.act_window">
+        <field name="name">Tiendas</field>
+        <field name="res_model">tn.store</field>
+        <field name="view_mode">list,form</field>
+    </record>
+
+    <!-- Compañía: acceso a sus tiendas -->
+    <record id="view_company_form_tn" model="ir.ui.view">
+        <field name="name">res.company.form.tn.stores</field>
+        <field name="model">res.company</field>
+        <field name="inherit_id" ref="base.view_company_form" />
+        <field name="arch" type="xml">
+            <xpath expr="//notebook" position="inside">
+                <page name="TN" string="Tienda Nube" groups="base.group_system">
+                    <field name="tn_store_ids" context="{'default_company_id': id}">
+                        <list>
+                            <field name="name"/>
+                            <field name="tiendanube_id"/>
+                            <field name="tn_pricelist_id"/>
+                        </list>
+                    </field>
+                </page>
+            </xpath>
+        </field>
+    </record>
+</odoo>

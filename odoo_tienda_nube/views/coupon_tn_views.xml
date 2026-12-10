@@ -14,6 +14,7 @@
                 <field name="categoria_tn_ids"/>
                 <field name="valid"/>
                 <field name="id_tn"/>
+                <field name="store_id"/>
             </list>
         </field>
     </record>
@@ -38,6 +39,7 @@
                     </div>
                     <group>
                         <group>
+                            <field name="store_id" required="1" readonly="id_tn" options="{'no_create': True}"/>
                             <field name="id_tn" readonly="1"/>
                             <field name="type_tn"/>
                             <field name="value"/>
@@ -50,7 +52,7 @@
                             <field name="start_date"/>
                             <field name="end_date"/>
                             <field name="min_price"/>
-                            <field name="categoria_tn_ids" domain="[('tn_id', '!=', False)]"
+                            <field name="categoria_tn_ids" domain="[('tn_id', '!=', False), ('store_id', '=', store_id)]"
                                    options="{'no_create': True, 'no_create_edit':True}" widget="many2many_tags"/>
                         </group>
                     </group>
@@ -64,7 +66,9 @@
         <field name="model">coupon.tn</field>
         <field name="arch" type="xml">
             <search>
+                <field name="name"/>
                 <filter string="Tipo" name="type_tn" domain="[]" context="{'group_by':'type_tn'}"/>
+                <filter string="Tienda" name="group_store" domain="[]" context="{'group_by':'store_id'}"/>
             </search>
         </field>
     </record>

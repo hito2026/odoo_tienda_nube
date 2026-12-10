@@ -3,30 +3,13 @@
   <data>
     <record id="ir_cron_update_stock_tn" model="ir.cron">
       <field name="name">Actualizar Stock Tienda Nube</field>
-      <field name="model_id" ref="base.model_res_company" />
+      <field name="model_id" ref="model_tn_store" />
       <field name="interval_number">5</field>
       <field name="interval_type">minutes</field>
       <field name="state">code</field>
       <field name="active" eval="True" />
       <field name="user_id" ref="base.user_root" />
-      <field name="code"><![CDATA[
-if model._tn_sync_disabled():
-  companies = model.browse()
-else:
-  companies = model.search([('tiendanube_access_token','!=',False)])
-for company in companies:
-  if company.tn_pausar_stock_tn:
-    continue
-  if not company.tn_config_stock_realtime:
-    products = env['product.product'].search([('product_id_tn', '!=', False), ('tn_pausar_stock_producto', '=', False)])
-    #Obtenemos los almacenes de la compañia que tenga location_id_tn
-    warehouses = env['stock.warehouse'].search([('location_id_tn', '!=', False)])
-    location_id_tn = []
-    for warehouse in warehouses:
-      location_id_tn.append(warehouse.location_id_tn)
-    if len(location_id_tn) > 0:
-      company.update_product_stock_tn(products, location_id_tn)
-      ]]></field>
+      <field name="code">model.cron_update_stock_tn()</field>
     </record>
   </data>
 </odoo>
