@@ -42,6 +42,12 @@ class TiendaNubeResCompanyInherit(models.Model):
         string='Marcar empaquetado en TN al validar',
         help="Al validar una transferencia de estos tipos (por ejemplo Pick o Pack) de una orden de Tienda Nube, "
              "la orden se marca como empaquetada en Tienda Nube. Vacío: no se marca.")
+    tn_label_request_picking_type_ids = fields.Many2many(
+        'stock.picking.type', 'res_company_tn_label_request_picking_type_rel', 'company_id', 'picking_type_id',
+        string='Generar etiqueta TN al validar',
+        help="Al validar una transferencia de estos tipos (por ejemplo Pick) de una orden de Tienda Nube con envío, "
+             "se pide la etiqueta a Tienda Nube (tiene costo) para que esté lista al imprimir. No aplica a retiros "
+             "en el local. Los errores no bloquean la validación: quedan en el chatter. Vacío: no se genera sola.")
     tn_stock_threshold_percent = fields.Float(
         'Umbral de stock TN (%)',
         digits=(5, 2),

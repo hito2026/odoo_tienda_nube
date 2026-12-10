@@ -10,7 +10,24 @@ const TN_LABEL_METHOD = "action_tn_print_label_barcode";
 
 patch(BarcodePickingModel.prototype, {
     get displayTnLabelButton() {
-        return Boolean(this.record && this.record.tn_order && this.record.state !== "cancel");
+        return Boolean(
+            this.record &&
+                this.record.tn_order &&
+                this.record.tn_delivery_type !== "pickup" &&
+                this.record.state !== "cancel"
+        );
+    },
+
+    get tnDeliveryBadge() {
+        if (!this.record || !this.record.tn_order || !this.record.tn_delivery_type) {
+            return false;
+        }
+        const pickup = this.record.tn_delivery_type === "pickup";
+        return {
+            label: pickup ? _t("Retiro en local") : _t("Envío"),
+            info: this.record.tn_delivery_info || "",
+            class: pickup ? "text-bg-warning" : "text-bg-primary",
+        };
     },
 
     async tnPrintLabel() {

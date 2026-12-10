@@ -7,12 +7,16 @@
         <field name="arch" type="xml">
             <xpath expr="//filter[@name='status']" position="after">
                 <filter string="Origen Tienda Nube" name="groupby_tn_order" context="{'group_by': 'tn_order'}"/>
+                <filter string="Entrega TN" name="groupby_tn_delivery_type" context="{'group_by': 'tn_delivery_type'}"/>
             </xpath>
             <xpath expr="//field[@name='origin']" position="after">
                 <field name="tn_order_number"/>
                 <separator/>
                 <filter string="Tienda Nube" name="filter_tn_order" domain="[('tn_order', '=', True)]"/>
                 <filter string="Otros canales" name="filter_not_tn_order" domain="[('tn_order', '=', False)]"/>
+                <separator/>
+                <filter string="TN: Envío" name="filter_tn_ship" domain="[('tn_delivery_type', '=', 'ship')]"/>
+                <filter string="TN: Retiro en local" name="filter_tn_pickup" domain="[('tn_delivery_type', '=', 'pickup')]"/>
                 <separator/>
             </xpath>
         </field>
@@ -26,6 +30,8 @@
             <xpath expr="//field[@name='origin']" position="after">
                 <field name="tn_order" optional="show" widget="boolean" string="TN"/>
                 <field name="tn_order_number" optional="show"/>
+                <field name="tn_delivery_type" optional="show" widget="badge"
+                       decoration-info="tn_delivery_type == 'ship'" decoration-warning="tn_delivery_type == 'pickup'"/>
             </xpath>
         </field>
     </record>
@@ -38,13 +44,18 @@
             <xpath expr="//header/button[@name='action_cancel']" position="before">
                 <button name="action_tn_print_label" string="Etiqueta Tienda Nube" type="object"
                         class="btn-secondary" icon="fa-print"
-                        invisible="not tn_order or state == 'cancel'"
+                        invisible="not tn_order or tn_delivery_type == 'pickup' or state == 'cancel'"
                         confirm="Si la orden todavía no tiene etiqueta, se solicita al transportista en Tienda Nube (puede tener costo). ¿Continuar?"/>
             </xpath>
             <xpath expr="//div[hasclass('oe_title')]" position="after">
                 <div invisible="not tn_order" class="mb-2">
                     <field name="tn_order" invisible="1"/>
+                    <field name="tn_delivery_type" invisible="1"/>
                     <span class="badge text-bg-info">Tienda Nube <field name="tn_order_number" class="ms-1"/></span>
+                    <span class="badge text-bg-primary ms-1" invisible="tn_delivery_type != 'ship'">
+                        Envío <field name="tn_delivery_info" class="ms-1"/></span>
+                    <span class="badge text-bg-warning ms-1" invisible="tn_delivery_type != 'pickup'">
+                        Retiro en local <field name="tn_delivery_info" class="ms-1"/></span>
                 </div>
             </xpath>
         </field>
