@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+    <t t-inherit="stock_barcode.MainComponent" t-inherit-mode="extension">
+        <xpath expr="//button[hasclass('o_add_line')]" position="after">
+            <button t-if="env.model.displayTnLabelButton" class="o_tn_print_label btn btn-secondary"
+                    t-on-click="() => env.model.tnPrintLabel()">
+                <i class="fa fa-print me-1"/>Etiqueta Tienda Nube
+            </button>
+        </xpath>
+    </t>
+</templates>

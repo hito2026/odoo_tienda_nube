@@ -1,4 +1,5 @@
-from odoo import api, fields, models
+from odoo import _, api, fields, models
+from odoo.exceptions import UserError
 
 
 class StockPicking(models.Model):
@@ -20,3 +21,14 @@ class StockPicking(models.Model):
             if picking.picking_type_id in picking.company_id.tn_packed_picking_type_ids:
                 picking.sale_id._tn_mark_packed_from_picking(picking)
         return res
+
+    def action_tn_print_label(self):
+        """Abre el PDF de la etiqueta de envío Tienda Nube de la orden (la pide si no existe)."""
+        self.ensure_one()
+        return self._tn_check_label_order()._tn_print_label(picking=self, source=_('desde %s') % self.name)
+
+    def _tn_check_label_order(self):
+        self.ensure_one()
+        if not self.sale_id.id_tn:
+            raise UserError(_('La transferencia %s no viene de una orden de Tienda Nube.') % self.name)
+        return self.sale_id

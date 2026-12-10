@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 import base64
 import logging
+import time
 import traceback
 from datetime import timedelta
 
@@ -8,6 +9,7 @@ import requests
 
 from odoo import _, api, fields, models
 from odoo.exceptions import ValidationError
+from odoo.tools import pdf
 
 _logger = logging.getLogger(__name__)
 
@@ -27,6 +29,9 @@ LABEL_READY = ('READY_TO_USE', 'DOWNLOADED')
 LABEL_DEAD = ('FAILED', 'CANCELED')
 # El carrier todavía la está generando (pasan solas a FAILED a los 30 min)
 LABEL_PENDING = ('STARTED', 'IN_PROGRESS', 'READY_TO_DOWNLOAD')
+# Al imprimir una etiqueta recién pedida se espera hasta TRIES x SECONDS a que esté lista
+LABEL_WAIT_TRIES = 4
+LABEL_WAIT_SECONDS = 2
 # Fulfillment orders a los que no tiene sentido pedirles etiqueta
 FO_CLOSED = ('DELIVERED', 'CANCELED', 'CANCELLED')
 # Fulfillment orders que todavía se pueden marcar como empaquetados
@@ -59,6 +64,19 @@ def tn_label_reason_text(reason):
     text = ('%s: %s' % (kind, message)).strip(': ')
     help_text = LABEL_REASON_HELP.get(kind)
     return '%s — %s' % (help_text, text) if help_text else text
+
+
+class IrAttachment(models.Model):
+    _inherit = 'ir.attachment'
+
+    def _tn_label_download_action(self):
+        """Descarga el PDF de la etiqueta (lo toma el programa de impresión de etiquetas)."""
+        self.ensure_one()
+        return {
+            'type': 'ir.actions.act_url',
+            'url': '/web/content/%d?download=true' % self.id,
+            'target': 'new',
+        }
 
 
 class TnShippingLabel(models.Model):
@@ -101,6 +119,13 @@ class TnShippingLabel(models.Model):
 
     def action_download(self):
         """Descarga el PDF de la etiqueta, lo adjunta a la orden y lo abre."""
+        attachments = self._tn_download()
+        if len(attachments) == 1:
+            return attachments._tn_label_download_action()
+        return True
+
+    def _tn_download(self):
+        """Baja (si hace falta) el PDF de cada etiqueta lista y devuelve los adjuntos."""
         attachments = self.env['ir.attachment']
         for label in self:
             if label.attachment_id:
@@ -120,13 +145,13 @@ class TnShippingLabel(models.Model):
             doc = next((d for d in docs if d.get('type') == 'LABEL'), docs[0] if docs else None)
             if not doc or not doc.get('url'):
                 raise ValidationError(_('Tienda Nube no devolvió el documento de la etiqueta %s.') % label.label_id)
-            pdf = requests.get(doc['url'], timeout=60)
-            pdf.raise_for_status()
+            response = requests.get(doc["url"], timeout=60)
+            response.raise_for_status()
             order = label.sale_order_id
             attachment = self.env['ir.attachment'].create({
                 'name': 'Etiqueta envío %s (%s).pdf' % (order.number_tn or order.name, label.label_id[-6:]),
                 'type': 'binary',
-                'datas': base64.b64encode(pdf.content),
+                'datas': base64.b64encode(response.content),
                 'res_model': 'sale.order',
                 'res_id': order.id,
                 'mimetype': 'application/pdf',
@@ -137,13 +162,7 @@ class TnShippingLabel(models.Model):
                 attachment_ids=attachment.ids,
             )
             attachments |= attachment
-        if len(attachments) == 1:
-            return {
-                'type': 'ir.actions.act_url',
-                'url': '/web/content/%d?download=true' % attachments.id,
-                'target': 'new',
-            }
-        return True
+        return attachments
 
     @api.model
     def cron_refresh_labels(self):
@@ -215,12 +234,14 @@ class SaleOrderTnLabel(models.Model):
             self.tn_label_ids.filtered(
                 lambda l: l.status == 'READY_TO_USE' and not l.attachment_id).action_download()
 
-    def action_tn_create_label(self):
-        """Pide a Tienda Nube la etiqueta de envío de cada fulfillment order abierto."""
+    def _tn_request_labels(self, fulfillment_orders=None):
+        """Pide etiqueta para los fulfillment orders abiertos sin etiqueta vigente.
+        Devuelve la cantidad pedida (0 si no había nada para pedir)."""
         self.ensure_one()
         company = self._tn_company()
-        fulfillment_orders = self._tn_fulfillment_orders()
-        self._tn_sync_labels(fulfillment_orders)
+        if fulfillment_orders is None:
+            fulfillment_orders = self._tn_fulfillment_orders()
+            self._tn_sync_labels(fulfillment_orders)
 
         with_label = self.tn_label_ids.filtered(lambda l: l.status not in LABEL_DEAD).mapped('fulfillment_order_id')
         to_request = [
@@ -228,9 +249,7 @@ class SaleOrderTnLabel(models.Model):
             if fo.get('status') not in FO_CLOSED and fo['id'] not in with_label
         ]
         if not to_request:
-            raise ValidationError(_(
-                'No hay envíos para etiquetar en la orden %s: ya tienen etiqueta vigente '
-                'o están entregados/cancelados.') % self.name)
+            return 0
 
         result = company._tn_labels_request(
             'POST', '/fulfillment-orders/labels', json=[{'id': fo['id']} for fo in to_request])
@@ -241,6 +260,15 @@ class SaleOrderTnLabel(models.Model):
         self.env['tn.log'].create_log(
             'Etiqueta solicitada %s' % self.name, 'Fulfillment orders: %s' % ', '.join(fo['id'] for fo in to_request),
             'sale.order', self.id, 'success')
+        return len(to_request)
+
+    def action_tn_create_label(self):
+        """Pide a Tienda Nube la etiqueta de envío de cada fulfillment order abierto."""
+        self.ensure_one()
+        if not self._tn_request_labels():
+            raise ValidationError(_(
+                'No hay envíos para etiquetar en la orden %s: ya tienen etiqueta vigente '
+                'o están entregados/cancelados.') % self.name)
         return {
             'type': 'ir.actions.client',
             'tag': 'display_notification',
@@ -272,6 +300,88 @@ class SaleOrderTnLabel(models.Model):
             'tag': 'display_notification',
             'params': {'title': _('Etiquetas Tienda Nube'), 'message': message, 'type': kind},
         }
+
+    # ------------------------------------------------------------------
+    # Impresión
+    def _tn_labels_to_print(self):
+        """Última etiqueta lista de cada envío (fulfillment order)."""
+        self.ensure_one()
+        labels = self.env['tn.shipping.label']
+        seen = set()
+        for label in self.tn_label_ids.filtered(lambda l: l.status in LABEL_READY).sorted('id', reverse=True):
+            if label.fulfillment_order_id not in seen:
+                seen.add(label.fulfillment_order_id)
+                labels |= label
+        return labels
+
+    def _tn_wait_labels(self):
+        """Espera unos segundos a que el transportista genere la etiqueta recién pedida."""
+        for _attempt in range(LABEL_WAIT_TRIES):
+            if not self.tn_label_ids.filtered(lambda l: l.status in LABEL_PENDING):
+                return
+            time.sleep(LABEL_WAIT_SECONDS)
+            self._tn_refresh_labels()
+
+    def _tn_print_label(self, picking=None, source=None, request=True):
+        """Devuelve la acción que abre el PDF de la etiqueta de la orden.
+
+        Si no tiene etiqueta vigente y request=True la pide a Tienda Nube (puede tener costo)
+        y espera unos segundos a que esté. Si sigue sin estar, devuelve un aviso."""
+        self.ensure_one()
+        fulfillment_orders = self._tn_fulfillment_orders()
+        self._tn_sync_labels(fulfillment_orders)
+        requested = 0
+        if request and not self.tn_label_ids.filtered(lambda l: l.status in LABEL_PENDING):
+            requested = self._tn_request_labels(fulfillment_orders)
+        if requested or self.tn_label_ids.filtered(lambda l: l.status in LABEL_PENDING):
+            self._tn_wait_labels()
+
+        labels = self._tn_labels_to_print()
+        if not labels:
+            return self._tn_print_label_notice()
+        attachments = labels._tn_download()
+        if len(attachments) > 1:
+            attachments = self._tn_merged_labels(attachments)
+        record = picking or self
+        record.message_post(body=_('Etiqueta de envío Tienda Nube impresa%s por %s.') % (
+            (' %s' % source) if source else '', self.env.user.name))
+        return attachments._tn_label_download_action()
+
+    def _tn_print_label_notice(self):
+        pending = self.tn_label_ids.filtered(lambda l: l.status in LABEL_PENDING)
+        failed = self.tn_label_ids.filtered(lambda l: l.status in LABEL_DEAD)
+        if pending:
+            message, kind = _('La etiqueta todavía se está generando. Volvé a imprimir en unos segundos.'), 'warning'
+        elif failed:
+            message, kind = _('La etiqueta falló: %s') % (failed[0].reason or failed[0].status), 'danger'
+        else:
+            message, kind = _('La orden %s no tiene etiqueta de envío en Tienda Nube.') % self.name, 'warning'
+        return {
+            'type': 'ir.actions.client',
+            'tag': 'display_notification',
+            'params': {'title': _('Etiqueta Tienda Nube'), 'message': message, 'type': kind, 'sticky': kind == 'danger'},
+        }
+
+    def _tn_merged_labels(self, attachments):
+        """Un solo PDF con las etiquetas de todos los envíos de la orden."""
+        name = 'Etiquetas envío %s.pdf' % (self.number_tn or self.name)
+        merged = pdf.merge_pdf([base64.b64decode(a.datas) for a in attachments.sorted('id')])
+        existing = self.env['ir.attachment'].search([
+            ('res_model', '=', 'sale.order'), ('res_id', '=', self.id), ('name', '=', name)], limit=1)
+        if existing:
+            existing.write({'datas': base64.b64encode(merged)})
+            return existing
+        return self.env['ir.attachment'].create({
+            'name': name,
+            'type': 'binary',
+            'datas': base64.b64encode(merged),
+            'res_model': 'sale.order',
+            'res_id': self.id,
+            'mimetype': 'application/pdf',
+        })
+
+    def action_tn_print_label(self):
+        return self._tn_print_label(source=_('desde la orden de venta'))
 
     # ------------------------------------------------------------------
     # Empaquetado

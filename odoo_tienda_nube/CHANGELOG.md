@@ -1,5 +1,10 @@
 # Changelog — Tienda Nube ⇆ Odoo Connector
 
+## [17.0.6.8.0] - 2026-12-10
+### Added
+- Imprimir la etiqueta de envío de Tienda Nube (PDF) desde la transferencia (botón "Etiqueta Tienda Nube") y desde la orden ("Imprimir etiqueta"). Si la orden no tiene etiqueta vigente la pide a TN (puede tener costo, pide confirmación) y espera unos segundos a que el transportista la genere; si sigue en proceso o falla, avisa con el motivo. Con varios envíos arma un solo PDF. Deja nota en el chatter de quién la imprimió.
+- Nuevo módulo `odoo_tienda_nube_barcode` (se instala solo con la app Código de barras): botón "Etiqueta Tienda Nube" en la operación, código para escanear `O-BTN.tn_label` (hoja "Comandos Tienda Nube" en Imprimir de la compañía) e impresión automática al validar los tipos configurados en "Imprimir etiqueta TN al validar".
+
 ## [17.0.6.7.0] - 2026-12-09
 ### Added
 - Transferencias: campo "Pedido de Tienda Nube" con filtros "Tienda Nube" / "Otros canales", agrupación, columna con el N° de TN y etiqueta en el formulario.

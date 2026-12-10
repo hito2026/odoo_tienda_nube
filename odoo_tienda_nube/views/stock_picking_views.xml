@@ -35,6 +35,12 @@
         <field name="model">stock.picking</field>
         <field name="inherit_id" ref="stock.view_picking_form"/>
         <field name="arch" type="xml">
+            <xpath expr="//header/button[@name='action_cancel']" position="before">
+                <button name="action_tn_print_label" string="Etiqueta Tienda Nube" type="object"
+                        class="btn-secondary" icon="fa-print"
+                        invisible="not tn_order or state == 'cancel'"
+                        confirm="Si la orden todavía no tiene etiqueta, se solicita al transportista en Tienda Nube (puede tener costo). ¿Continuar?"/>
+            </xpath>
             <xpath expr="//div[hasclass('oe_title')]" position="after">
                 <div invisible="not tn_order" class="mb-2">
                     <field name="tn_order" invisible="1"/>
