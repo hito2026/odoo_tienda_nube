@@ -5,8 +5,8 @@
         Conector de Tienda Nube con Odoo""",
     "category": "Sale",
     "version": "16.0.6",
-    "website": "https://devoo.io",
-    "author": "Iván Arriola | Valentin Romero - Devoo",
+    "website": "https://www.hitofusion.com",
+    "author": "Hitofusion, Iván Arriola, Valentín Romero",
     "license": "LGPL-3",
     "depends": [
         "base",
