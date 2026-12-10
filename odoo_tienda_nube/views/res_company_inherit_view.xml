@@ -22,6 +22,9 @@
                             <field name="tn_type_tax"/>
                         </group>
                         <group string="Envíos">
+                            <field name="tn_label_request_picking_type_ids" widget="many2many_tags"
+                                   domain="[('company_id', '=', id)]"
+                                   options="{'no_create': True, 'no_create_edit': True}"/>
                             <field name="tn_packed_picking_type_ids" widget="many2many_tags"
                                    domain="[('company_id', '=', id)]"
                                    options="{'no_create': True, 'no_create_edit': True}"/>
