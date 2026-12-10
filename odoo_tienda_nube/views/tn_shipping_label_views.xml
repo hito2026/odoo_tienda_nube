@@ -20,7 +20,9 @@
                 <field name="fulfillment_order_id" optional="hide"/>
                 <field name="label_id" optional="hide"/>
                 <field name="company_id" optional="hide" groups="base.group_multi_company"/>
-                <button name="action_download" type="object" string="Descargar" icon="fa-download"
+                <button name="action_download" type="object" string="PDF" icon="fa-download"
+                        invisible="status not in ('READY_TO_USE', 'DOWNLOADED')"/>
+                <button name="action_download_zpl" type="object" string="ZPL" icon="fa-barcode"
                         invisible="status not in ('READY_TO_USE', 'DOWNLOADED')"/>
                 <button name="action_tn_cancel" type="object" string="Cancelar" icon="fa-ban"
                         invisible="status not in ('STARTED', 'IN_PROGRESS', 'READY_TO_USE', 'DOWNLOADED')"
@@ -68,6 +70,15 @@
                 <button name="action_tn_print_label" string="Imprimir etiqueta" type="object"
                         class="btn-secondary ms-2" icon="fa-print"
                         invisible="not id_tn or state != 'sale'"
+                        confirm="Si la orden todavía no tiene etiqueta, se solicita al transportista en Tienda Nube (puede tener costo). ¿Continuar?"/>
+                <field name="tn_label_format" invisible="1"/>
+                <button name="action_tn_print_label" string="Etiqueta PDF" type="object"
+                        class="btn-secondary ms-2" icon="fa-file-pdf-o" context="{'tn_label_format': 'pdf'}"
+                        invisible="not id_tn or state not in ('sale', 'done') or tn_label_format != 'zpl'"
+                        confirm="Si la orden todavía no tiene etiqueta, se solicita al transportista en Tienda Nube (puede tener costo). ¿Continuar?"/>
+                <button name="action_tn_print_label" string="Etiqueta ZPL" type="object"
+                        class="btn-secondary ms-2" icon="fa-barcode" context="{'tn_label_format': 'zpl'}"
+                        invisible="not id_tn or state not in ('sale', 'done') or tn_label_format == 'zpl'"
                         confirm="Si la orden todavía no tiene etiqueta, se solicita al transportista en Tienda Nube (puede tener costo). ¿Continuar?"/>
                 <button name="action_tn_refresh_labels" string="Actualizar / descargar etiquetas" type="object"
                         class="btn-secondary ms-2" icon="fa-refresh" invisible="not tn_label_count"/>

@@ -1,5 +1,12 @@
 # Changelog — Tienda Nube ⇆ Odoo Connector
 
+## [18.0.7.5.0] - 2026-12-10
+### Added
+- Etiquetas en ZPL para impresoras Zebra: Tienda Nube solo da PDF, Odoo lo convierte en el momento (cada página se rasteriza a la resolución de la impresora, se recorta al contenido, se ajusta al tamaño de etiqueta y se manda como gráfico ^GFA comprimido). No se guarda nada.
+- Configuración de compañía (pestaña Tienda Nube, Envíos): "Formato de etiqueta TN" (PDF/ZPL) para el botón principal, Código de barras e impresión al validar; resolución (203/300/600 dpi) y tamaño (mm, por defecto 100x150).
+- Botón del otro formato en transferencia y orden ("Etiqueta PDF" / "Etiqueta ZPL") y botones PDF/ZPL en la lista de etiquetas. Ruta `/odoo_tienda_nube/label_zpl`.
+- `requirements.txt` con `pypdfium2` (rasterizado). Si falta usa PyMuPDF, pdftoppm o Ghostscript; si no hay ninguno, el botón ZPL avisa y el PDF sigue andando.
+
 ## [18.0.7.4.0] - 2026-12-10
 ### Added
 - Cancelar etiqueta de envío en Tienda Nube desde Odoo: botón "Cancelar etiqueta" en la orden y "Cancelar" en cada etiqueta. Si el transportista la rechaza se muestra el motivo. Al cancelar la venta en Odoo se cancelan sus etiquetas (sin bloquear).

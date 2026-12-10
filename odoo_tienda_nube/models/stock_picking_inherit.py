@@ -14,6 +14,7 @@ class StockPicking(models.Model):
         'Pedido de Tienda Nube', compute='_compute_tn_order', store=True, index=True,
         help="La transferencia viene de una orden de venta importada de Tienda Nube.")
     tn_order_number = fields.Char('N° Tienda Nube', related='sale_id.number_tn')
+    tn_label_format = fields.Selection(related='company_id.tn_label_format')
     tn_cancelled_in_tn = fields.Boolean(
         'Cancelada en Tienda Nube', related='sale_id.tn_cancelled_in_tn', store=True,
         help="La orden se canceló en Tienda Nube: no despachar.")
