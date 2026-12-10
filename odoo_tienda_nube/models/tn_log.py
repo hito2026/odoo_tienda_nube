@@ -24,10 +24,14 @@ class TnLog(models.Model):
         ('error', 'Error'),
     ], string='Level', default='info')
     error_tn = fields.Text('Error Tienda Nube')
+    tn_store_id = fields.Many2one('tn.store', string='Tienda', index=True, ondelete='set null')
 
     @api.model
-    def create_log(self, name, message, model, model_id, level='info', error_tn=False):
-        self.create({
+    def create_log(self, name, message, model, model_id, level='info', error_tn=False, store=False):
+        if not store and model == 'sale.order' and model_id:
+            store = self.env['sale.order'].sudo().browse(model_id).exists().tn_store_id
+        self.sudo().create({
+            'tn_store_id': store.id if store else False,
             'name': name,
             'message': message,
             'model': model,

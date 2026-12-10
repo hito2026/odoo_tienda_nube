@@ -1,5 +1,11 @@
 # Changelog
 
+## 19.0.1.3.0 - 2026-12-09
+
+### Changed
+- Multi tienda: disparador de facturacion, diario de facturacion y validacion automatica del remito pasan de la compañia a cada tienda (`tn.store`). La migracion copia la configuracion de la compañia a su tienda.
+- Mapeo de medios de pago por tienda (`tn_store_id`): se busca primero el de la tienda de la orden y despues uno general de la compañia (sin tienda). Los mapeos existentes quedan en la tienda de su compañia.
+
 ## 19.0.1.2.1 - 2026-09-29
 
 ### Fixed

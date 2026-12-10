@@ -1,12 +1,8 @@
 from odoo import fields, models
 
 
-class ResCompanyTnAutoAccount(models.Model):
-    _inherit = "res.company"
-
-    def _tn_auto_invoice_trigger_param_key(self):
-        self.ensure_one()
-        return "odoo_tienda_nube_auto_account.tn_auto_invoice_trigger_company_%s" % self.id
+class TnStoreAutoAccount(models.Model):
+    _inherit = "tn.store"
 
     tn_auto_invoice_trigger = fields.Selection(
         selection=[
@@ -14,10 +10,10 @@ class ResCompanyTnAutoAccount(models.Model):
             ("out", "Al validar OUT"),
         ],
         string="Disparador Facturacion TN",
-        compute="_compute_tn_auto_invoice_trigger",
-        inverse="_inverse_tn_auto_invoice_trigger",
+        default="out",
+        required=True,
         help=(
-            "Define cuando se dispara la facturacion automatica para ventas TN. "
+            "Define cuando se dispara la facturacion automatica para las ventas de esta tienda. "
             "Si se elige PICK y la ruta no tiene pickings internos, se usa OUT automaticamente."
         ),
     )
@@ -25,7 +21,7 @@ class ResCompanyTnAutoAccount(models.Model):
     tn_auto_validate_picking = fields.Boolean(
         string="Validar remito automaticamente",
         help=(
-            "Al confirmarse una orden de Tienda Nube, valida automaticamente el remito que "
+            "Al confirmarse una orden de esta tienda, valida automaticamente el remito que "
             "dispara la facturacion (PICK u OUT segun el disparador de arriba) y, en rutas de "
             "varios pasos, toda la cadena. Al validarse se encadenan factura, pago y "
             "conciliacion. Solo se valida si Tienda Nube informa el pago como paid o authorized."
@@ -45,18 +41,6 @@ class ResCompanyTnAutoAccount(models.Model):
     tn_invoice_journal_id = fields.Many2one(
         "account.journal",
         string="Diario de Facturacion TN",
-        domain="[('type', '=', 'sale'), ('company_id', '=', id)]",
-        help="Si se configura, las facturas automaticas TN se crean con este diario.",
+        domain="[('type', '=', 'sale'), ('company_id', '=', company_id)]",
+        help="Si se configura, las facturas automaticas de esta tienda se crean con este diario.",
     )
-
-    def _compute_tn_auto_invoice_trigger(self):
-        params = self.env["ir.config_parameter"].sudo()
-        for company in self:
-            value = params.get_param(company._tn_auto_invoice_trigger_param_key())
-            company.tn_auto_invoice_trigger = value if value in ("pick", "out") else "out"
-
-    def _inverse_tn_auto_invoice_trigger(self):
-        params = self.env["ir.config_parameter"].sudo()
-        for company in self:
-            value = company.tn_auto_invoice_trigger if company.tn_auto_invoice_trigger in ("pick", "out") else "out"
-            params.set_param(company._tn_auto_invoice_trigger_param_key(), value)

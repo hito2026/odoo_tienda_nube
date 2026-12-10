@@ -24,31 +24,37 @@
 
                 <xpath expr="//page[@name='inventory']" position="after">
                     <page name="tienda_nube_inventory" string="Tienda Nube">
+                        <field name="tn_store_count" invisible="1"/>
+                        <div class="mb-2">
+                            <button name="create_tn" string="Crear en Tienda Nube" type="object"
+                                    class="oe_highlight me-1"
+                                    help="Crea el producto en las tiendas de la lista que todavía no lo tienen. Si no hay ninguna y la compañía tiene una sola tienda, la agrega."/>
+                            <button name="update_tn" string="Actualizar en Tienda Nube" type="object"
+                                    class="oe_highlight me-1" invisible="not tn_store_count"/>
+                            <button name="update_product_image_tn" string="Actualizar Imagen en Tienda Nube"
+                                    type="object" class="oe_highlight me-1" invisible="not tn_store_count"/>
+                            <button name="update_stock_tn" string="Actualizar Stock en Tienda Nube" type="object"
+                                    class="oe_highlight me-1" invisible="not tn_store_count"/>
+                            <button name="unlink_tn" string="Desvincular de todas las tiendas" type="object"
+                                    invisible="not tn_binding_ids"
+                                    confirm="Se borra el vínculo con todas las tiendas (el producto sigue en Tienda Nube). ¿Continuar?"/>
+                        </div>
+                        <field name="tn_binding_ids" nolabel="1" context="{'default_product_tmpl_id': id}">
+                            <list editable="bottom">
+                                <field name="store_id" options="{'no_create': True}" readonly="id_tn"/>
+                                <field name="id_tn"/>
+                                <field name="published"/>
+                                <field name="free_shipping"/>
+                                <field name="category_ids" widget="many2many_tags" options="{'no_create': True}"/>
+                                <field name="canonical_url" widget="url" optional="show"/>
+                                <button name="action_create_tn" type="object" string="Crear" icon="fa-cloud-upload"
+                                        invisible="id_tn"/>
+                                <button name="action_update_tn" type="object" string="Actualizar" icon="fa-refresh"
+                                        invisible="not id_tn"/>
+                            </list>
+                        </field>
                         <group>
                             <group>
-                                <button name="create_tn" string="Crear en Tienda Nube" type="object"
-                                        class="oe_highlight"
-                                        invisible="id_tn != False"/>
-                                <button name="unlink_tn" string="Desvincular en Tienda Nube" type="object"
-                                        invisible="id_tn == False"/>
-                            </group>
-                            <group>
-                                <button name="update_tn" string="Actualizar en Tienda Nube" type="object"
-                                        class="oe_highlight" invisible="id_tn == False"/>
-                                <button name="update_product_image_tn" string="Actualizar Imagen en Tienda Nube"
-                                        type="object" class="oe_highlight" invisible="id_tn == False"/>
-                                <button name="update_stock_tn" string="Actualizar Stock en Tienda Nube" type="object"
-                                        class="oe_highlight" invisible="id_tn == False"/>
-                            </group>
-                        </group>
-                        <group>
-                            <group>
-                                <field name="categoria_tn_ids" domain="[('tn_id', '!=', False)]"
-                                       options="{'no_create': True, 'no_create_edit':True}" widget="many2many_tags"/>
-                                <field name="id_tn" readonly="1"/>
-                                <field name="canonical_url" readonly="1" widget="url"/>
-                                <field name="envio_gratis_tn"/>
-                                <field name="mostrar_en_tienda_tn"/>
                                 <field name="contemplar_imagen_variantes_tn" invisible="product_variant_count > 1"/>
                             </group>
                             <group>

@@ -20,10 +20,14 @@ _logger = logging.getLogger(__name__)
 class SaleOrderTiendaNubeInherit(models.Model):
     _inherit = "sale.order"
 
-    _sql_constraints = [
-        ('id_tn_uniq', 'unique(id_tn)', 'Ya existe una orden de venta vinculada a este ID de Tienda Nube.'),
-    ]
+    # El ID de orden de TN es unico dentro de cada tienda. Ojo: en 19.0 _sql_constraints ya
+    # no se aplica, asi que el constraint anterior (unique(id_tn)) nunca llego a la base.
+    _id_tn_store_uniq = models.Constraint(
+        'unique(tn_store_id, id_tn)', 'Ya existe una orden de venta vinculada a este ID de Tienda Nube en esta tienda.')
 
+    tn_store_id = fields.Many2one(
+        'tn.store', string='Tienda Nube', copy=False, index=True,
+        help="Tienda de Tienda Nube de la que vino la orden")
     id_tn = fields.Char('ID Tienda Nube', help="ID de Tienda Nube", copy=False)
     number_tn = fields.Char('Numero de orden', help="Numero de orden de Tienda Nube", copy=False)
     token_tn = fields.Char('Token Tienda Nube', help="Token de Tieanda Nube", copy=False)
@@ -73,31 +77,46 @@ class SaleOrderTiendaNubeInherit(models.Model):
     json_tn = fields.Text('JSON Tienda Nube', help="JSON de Tienda Nube", copy=False)
 
     @api.model
-    def _tn_find_or_create(self, id_tn):
-        """Busca la sale.order vinculada a este id_tn de Tienda Nube; si no existe la crea.
+    def _tn_find_or_create(self, id_tn, store):
+        """Busca la sale.order vinculada a este id_tn de la tienda; si no existe la crea.
         Si dos procesos (webhook, cron, wizard) intentan crearla al mismo tiempo, el
-        constraint unico de id_tn_uniq hace fallar la segunda insercion en vez de dejar
+        constraint unico (tienda, id_tn) hace fallar la segunda insercion en vez de dejar
         dos ordenes duplicadas - en ese caso recuperamos el registro que gano la carrera."""
-        order = self.sudo().search([('id_tn', '=', id_tn)], limit=1)
+        domain = [('tn_store_id', '=', store.id), ('id_tn', '=', str(id_tn))]
+        order = self.sudo().search(domain, limit=1)
         if order:
             return order
         try:
             with self.env.cr.savepoint():
-                order = self.sudo().create({
-                    'id_tn': id_tn,
+                order = self.sudo().with_company(store.company_id).create({
+                    'id_tn': str(id_tn),
+                    'tn_store_id': store.id,
+                    'company_id': store.company_id.id,
                     'partner_id': self.env.ref('base.public_partner').id,
                     'name': 'Orden TN id: ' + str(id_tn),
                 })
         except IntegrityError:
-            order = self.sudo().search([('id_tn', '=', id_tn)], limit=1)
+            order = self.sudo().search(domain, limit=1)
         return order
+
+    def _tn_store(self):
+        """Tienda de la orden: la guardada, si no la del store_id que mando TN, si no la
+        tienda por defecto de la compañia de la orden."""
+        self.ensure_one()
+        Store = self.env['tn.store'].sudo()
+        store = self.tn_store_id or Store._tn_get_store(self.store_id_tn)
+        if not store:
+            store = Store._tn_default_store(self.company_id or self.env.company)
+        if not store:
+            raise ValidationError(_('No se encontró la tienda de Tienda Nube de la orden %s.') % self.name)
+        return store
 
     def _tn_effective_taxes(self, product):
         """Impuestos con los que va a quedar la linea: los forzados en la compañia si hay,
         si no los del producto. Se usa para desarmar el precio que manda Tienda Nube, que
         siempre viene con impuestos incluidos."""
         self.ensure_one()
-        forced = self.company_id.tn_force_tax_ids
+        forced = self._tn_store().tn_force_tax_ids
         if forced:
             return forced
         return product.taxes_id._filter_taxes_by_company(self.company_id)
@@ -115,7 +134,7 @@ class SaleOrderTiendaNubeInherit(models.Model):
         self.ensure_one()
         if not price_unit or not taxes:
             return price_unit
-        if self.company_id.tn_type_tax == 'not_included':
+        if self._tn_store().tn_type_tax == 'not_included':
             totals = taxes.compute_all(price_unit, product=product)
             if not totals['total_included']:
                 return price_unit
@@ -133,7 +152,7 @@ class SaleOrderTiendaNubeInherit(models.Model):
         Se hace despues de crear la linea a proposito: si se pasaran los impuestos en el
         create, el compute de tax_ids no correria y se perderian esas percepciones."""
         self.ensure_one()
-        forced = self.company_id.tn_force_tax_ids
+        forced = self._tn_store().tn_force_tax_ids
         if not forced or not order_line or order_line.display_type:
             return
         product_taxes = order_line.order_id.fiscal_position_id.map_tax(order_line.product_id.taxes_id)
@@ -395,7 +414,7 @@ class SaleOrderTiendaNubeInherit(models.Model):
         )
 
     @api.model
-    def _tn_import_order(self, id_tn, company):
+    def _tn_import_order(self, id_tn, store):
         """Importa una orden de TN en su propia transaccion, para los procesos masivos.
 
         Cada orden termina en commit: la facturacion electronica ya hace commit por su
@@ -404,10 +423,10 @@ class SaleOrderTiendaNubeInherit(models.Model):
         importacion de las siguientes."""
         order_id = False
         try:
-            order = self.with_company(company)._tn_find_or_create(id_tn)
+            order = self._tn_find_or_create(id_tn, store)
             order_id = order.id
             if order.state == 'draft':
-                order.with_company(company).create_order_from_tn()
+                order.with_company(store.company_id).create_order_from_tn()
             self.env.cr.commit()  # pylint: disable=invalid-commit
             return True
         except Exception as err:
@@ -420,6 +439,7 @@ class SaleOrderTiendaNubeInherit(models.Model):
                 order_id,
                 'error',
                 traceback.format_exc(),
+                store=store,
             )
             self.env.cr.commit()  # pylint: disable=invalid-commit
             return False
@@ -429,18 +449,15 @@ class SaleOrderTiendaNubeInherit(models.Model):
         if self.state != 'draft':
             raise ValidationError(_("La orden de venta debe estar en estado Borrador para poder ser editada por Tienda Nube"))
         try:
-            # NOTE: priorizamos la compañia propia de la orden (self.company_id) sobre el
-            # contexto ambiente - en instalaciones con mas de una compañia, self.env.company
-            # puede no coincidir con la compañia real de esta orden (ej. cron corriendo con
-            # la compañia por defecto del usuario en vez de la compañia conectada a TN).
-            if self.company_id:
-                company = self.company_id
-            elif self.env.context.get('company_id'):
-                company = self.env['res.company'].browse(self.env.context.get('company_id'))
-            else:
-                company = self.env.company if self.env.company else self.env.user.company_id
-            headers = company.get_headers_tn()
-            url = "https://api.tiendanube.com/v1/%s/orders/%s?aggregates=fulfillment_orders" % (company.tiendanube_id, self.id_tn)
+            # La tienda define el token y toda la configuracion (impuestos, confirmacion,
+            # almacenes); la compañia de la orden es la de la tienda.
+            store = self._tn_store()
+            if not self.tn_store_id:
+                self.tn_store_id = store
+            if self.company_id != store.company_id:
+                self.company_id = store.company_id
+            headers = store.get_headers_tn()
+            url = store._tn_url("/orders/%s?aggregates=fulfillment_orders" % self.id_tn)
             response = requests.get(url, headers=headers)
             if response.status_code == 200:
                 order = response.json()
@@ -460,7 +477,9 @@ class SaleOrderTiendaNubeInherit(models.Model):
                 except ValueError:
                     created_at = datetime.strptime(order['created_at'], '%Y-%m-%dT%H:%M:%S')
                 self.date_order = created_at.strftime('%Y-%m-%d %H:%M:%S')
-                self.name = 'Tienda Nube #' + str(order['number']) + ' - ID: ' + str(order['id'])
+                self.name = '%s #%s - ID: %s' % (store.order_name_prefix or 'Tienda Nube', order['number'], order['id'])
+                if store.team_id:
+                    self.team_id = store.team_id
                 self.json_tn = order
                 self.id_tn = order['id']
                 self.number_tn = order['number']
@@ -509,7 +528,7 @@ class SaleOrderTiendaNubeInherit(models.Model):
                 # Completamos lineas de la orden
                 missing_lines = []
                 for line in order['products']:
-                    product = self.env['product.product'].search([('product_id_tn', '=', line['variant_id'])], limit=1)
+                    product = store._tn_find_variant(line['variant_id'])
 
                     if not product:
                         missing_lines.append("'%s' (TN id: %s)" % (line['name'], line['variant_id']))
@@ -559,20 +578,7 @@ class SaleOrderTiendaNubeInherit(models.Model):
 
                     # Verificamos por cupones de descuento
                     for coupon in order_coupons:
-                        coupon_tn = self.env['coupon.tn'].search([('id_tn', '=', coupon['id'])], limit=1)
-                        if not coupon_tn:
-                            coupon_tn = self.env['coupon.tn'].create({
-                                'id_tn': coupon['id'],
-                                'name': coupon['code'],
-                                'type_tn': coupon['type'],
-                                'value': coupon['value'],
-                                'valid': coupon['valid'],
-                                'max_use': coupon['max_uses'],
-                                'includes_shipping': coupon['includes_shipping'],
-                                'min_price': coupon['min_price'],
-                                'start_date': coupon['start_date'],
-                                'end_date': coupon['end_date'],
-                            })
+                        coupon_tn = self.env['coupon.tn']._tn_create_or_update_from_tn(store, coupon, update=False)
                         self.coupon_tn_ids = [(4, coupon_tn.id)]
                         discount_coupon_amount = self._tn_price_unit_without_taxes(
                             float(order['discount_coupon']), self._tn_effective_taxes(product_discount_tn), product_discount_tn)
@@ -638,25 +644,24 @@ class SaleOrderTiendaNubeInherit(models.Model):
                 # assigned_location puede venir en null (fulfillment aun sin ubicacion asignada)
                 assigned_location = (order.get('fulfillments') or [{}])[0].get('assigned_location') or {}
                 if assigned_location.get('location_id'):
-                    # Buscamos el Almacen de salida - acotado a la compañia de esta orden para
-                    # no matchear por error un almacen de otra compañia con el mismo location_id_tn.
-                    warehouse_id = self.env['stock.warehouse'].search([
-                        ('location_id_tn', '=', assigned_location['location_id']),
-                        ('company_id', '=', self.company_id.id),
-                    ], limit=1)
+                    # Buscamos el Almacen de salida entre los centros de distribucion de la tienda
+                    warehouse_id = store.location_ids.filtered(
+                        lambda l: l.location_id_tn == str(assigned_location['location_id'])
+                        and l.warehouse_id.company_id == self.company_id
+                    ).warehouse_id[:1]
                     if not warehouse_id:
                         raise ValidationError(_("Almacen de salida no encontrada en Odoo"))
                     self.warehouse_id = warehouse_id.id
 
                 # Verificamos si debemos confirmar la orden
-                if self.company_id.tn_config_confirmation_sale:
+                if store.tn_config_confirmation_sale:
                     self.action_confirm()
 
                 # Creamos un log
-                self.env['tn.log'].create_log('Orden de venta {0} creada'.format(self.name), 'Orden de Venta creada desde Tienda Nube', 'sale.order', self.id, 'success')
+                store._tn_log('Orden de venta {0} creada'.format(self.name), 'Orden de Venta creada desde Tienda Nube', 'sale.order', self.id, 'success')
             else:
                 # Creamos un log
-                self.env['tn.log'].create_log('No se pudo crear Orden de Venta', 'Error al obtener orden de Tienda Nube', 'sale.order', self.id, 'error', response.text)
+                store._tn_log('No se pudo crear Orden de Venta', 'Error al obtener orden de Tienda Nube', 'sale.order', self.id, 'error', response.text)
         except Exception as e:
             # Creamos un log con traceback completo para poder diagnosticar sin adivinar la linea
-            self.env['tn.log'].create_log('No se pudo crear Orden de Venta', str(e), 'sale.order', self.id, 'error', traceback.format_exc())
+            self.env['tn.log'].create_log('No se pudo crear Orden de Venta', str(e), 'sale.order', self.id, 'error', traceback.format_exc(), store=self.tn_store_id)

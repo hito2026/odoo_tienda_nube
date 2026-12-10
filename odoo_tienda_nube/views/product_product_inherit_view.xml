@@ -7,7 +7,6 @@
             <field name="arch" type="xml">
 
                 <xpath expr="//field[@name='barcode']" position="after">
-                    <field name="product_id_tn" readonly="1"/>
                     <field name="stock_ilimitado_tn" />
                     <field name="tn_pausar_stock_producto" />
                     <field name="precio_promocional_tn" />
@@ -18,6 +17,17 @@
                     <field name="mpn_tn" />
                     <field name="rango_edad_tn" />
                     <field name="sexo_tn" />
+                </xpath>
+                <xpath expr="//sheet" position="inside">
+                    <group string="Tiendas de Tienda Nube" invisible="not tn_variant_binding_ids">
+                        <field name="tn_variant_binding_ids" nolabel="1" colspan="2" readonly="1">
+                            <list>
+                                <field name="store_id"/>
+                                <field name="variant_id_tn"/>
+                                <field name="promotional_price_sent" optional="hide"/>
+                            </list>
+                        </field>
+                    </group>
                 </xpath>
                 
             </field>

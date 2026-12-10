@@ -11,6 +11,7 @@
                         <button name="create_order_from_tn" string="Crear / Actualizar orden desde Tienda Nube" type="object" class="oe_highlight" invisible="state != 'draft'"/>
                         <group>
                             <group string="Datos Principales">
+                                <field name="tn_store_id" readonly="state != 'draft'" options="{'no_create': True}"/>
                                 <field name="id_tn" readonly="state != 'draft'"/>
                                 <field name="number_tn" readonly="1"/>
                                 <field name="token_tn" readonly="1"/>
@@ -81,6 +82,29 @@
                         </notebook>
                     </page>
                 </notebook>
+            </field>
+        </record>
+
+        <record id="view_sale_order_tn_store_list" model="ir.ui.view">
+            <field name="name">sale.order.list.tn.store</field>
+            <field name="model">sale.order</field>
+            <field name="inherit_id" ref="sale.view_quotation_tree"/>
+            <field name="arch" type="xml">
+                <field name="partner_id" position="after">
+                    <field name="tn_store_id" optional="hide"/>
+                </field>
+            </field>
+        </record>
+
+        <record id="view_sale_order_tn_store_search" model="ir.ui.view">
+            <field name="name">sale.order.search.tn.store</field>
+            <field name="model">sale.order</field>
+            <field name="inherit_id" ref="sale.view_sales_order_filter"/>
+            <field name="arch" type="xml">
+                <xpath expr="//search" position="inside">
+                    <field name="tn_store_id"/>
+                    <filter name="group_tn_store" string="Tienda Nube" context="{'group_by': 'tn_store_id'}"/>
+                </xpath>
             </field>
         </record>
     </data>

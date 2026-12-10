@@ -6,6 +6,9 @@ class CreateOrdersByDateWizard(models.TransientModel):
     _name = 'create.orders.by.date.wizard'
     _description = 'Wizard para crear órdenes por rango de fechas'
 
+    store_id = fields.Many2one(
+        'tn.store', string='Tienda', required=True,
+        default=lambda self: self.env['tn.store']._tn_default_store())
     date_from = fields.Date(
         string='Fecha desde',
         required=True,
@@ -24,5 +27,4 @@ class CreateOrdersByDateWizard(models.TransientModel):
                 raise ValidationError('La fecha desde no puede ser mayor a la fecha hasta.')
 
     def create_orders_by_date(self):
-        company = self.env.company if self.env.company else self.env.user.company_id
-        company.get_orders_by_date_tn(self.date_from, self.date_to)
+        self.store_id.get_orders_by_date_tn(self.date_from, self.date_to)

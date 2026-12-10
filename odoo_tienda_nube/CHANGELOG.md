@@ -1,5 +1,29 @@
 # Changelog — Tienda Nube ⇆ Odoo Connector
 
+## [19.0.0.4.0] - 2026-12-09
+### Added
+- **Multi tienda**: modelo `tn.store` con toda la configuración que antes estaba en la compañía; una compañía puede tener varias tiendas, cada una con su token, lista de precios, stock, centros de distribución, impuestos, confirmación, campos a sincronizar, prefijo de las ventas y equipo de ventas.
+- Vínculos por tienda: `tn.product.binding` (producto: ID, publicación, envío gratis, categorías, URL) y `tn.product.variant.binding` (variante: ID y promo enviada). El mismo producto se puede publicar en varias tiendas.
+- `tn.store.location`: centros de distribución de cada tienda ↔ almacén (reemplaza `stock.warehouse.location_id_tn`).
+- Tienda en órdenes, categorías, cupones, webhooks, webhooks recibidos, logs y etiquetas de envío; los asistentes piden la tienda.
+- Opción por tienda "Recibir cambios de productos" (webhook product/updated).
+- La promo de la regla de la lista de precios de cada tienda manda sobre la promo de la variante, así cada tienda puede tener la suya.
+### Changed
+- Los webhooks identifican la tienda por el `store_id` del payload (varias tiendas pueden usar la misma URL). Un `store_id` no configurado no se procesa.
+- product/deleted borra el vínculo con esa tienda y archiva el producto solo si no queda publicado en otra.
+- Los crons recorren tiendas y llaman métodos de `tn.store` (`cron_update_stock_tn`, `cron_update_product_price_tn`, `cron_sync_orders_today_tn`).
+- El ID de orden TN es único por tienda (`unique(tn_store_id, id_tn)`, ahora como `models.Constraint`).
+- El token de la tienda solo lo ven los administradores.
+### Fixed
+- El stock por almacén usaba el contexto `warehouse`, que Odoo 17+ ignora (la clave es `warehouse_id`): se publicaba el stock de todos los almacenes de la compañía.
+- El `unique(id_tn)` de `sale.order` estaba en `_sql_constraints`, que 19.0 no aplica: nunca se creó en la base. La migración libera los duplicados antes de crear el nuevo.
+- El cron de stock pasaba variantes en vez de plantillas y mandaba cada producto una vez por variante.
+- El asistente masivo por código de barras guardaba el ID del producto como ID de variante en productos de una sola variante.
+- El stock en tiempo real también se dispara por el almacén de destino (recepciones).
+- La diferencia de tiempo del webhook product/updated usaba `.seconds` (se reiniciaba cada día).
+### Migration
+- Se crea una tienda por cada compañía configurada, con la misma configuración, y se le pasan productos, variantes, almacenes, órdenes, categorías, cupones, webhooks, etiquetas y logs. Odoo 19 borra las columnas de los campos quitados antes de la post-migración: los datos anteriores se respaldan en tablas `tn_mig_*`.
+
 ## [19.0.0.3.0] - 2026-11-26
 Port de 17.0.6.2.0 / 17.0.6.3.0.
 ### Added

@@ -1,6 +1,7 @@
 import logging
 
 from odoo import SUPERUSER_ID, api
+from odoo.tools.sql import column_exists
 
 _logger = logging.getLogger(__name__)
 
@@ -8,7 +9,13 @@ _logger = logging.getLogger(__name__)
 def _init_promo_sent(cr):
     """tn_promotional_price_sent es nuevo: se asume que la promo que hoy tiene cada variante
     sincronizada ya esta en Tienda Nube, para que la primera actualizacion masiva no mande
-    la promo de todo el catalogo."""
+    la promo de todo el catalogo.
+
+    Desde 19.0.0.4.0 (multi tienda) la promo enviada vive en el vinculo de la variante con
+    cada tienda y la columna ya no se crea: si se actualiza directo a esa version, la
+    inicializa la migracion de 0.4.0."""
+    if not column_exists(cr, 'product_product', 'tn_promotional_price_sent'):
+        return
     cr.execute("""
         UPDATE product_product
            SET tn_promotional_price_sent = COALESCE(precio_promocional_tn, 0)

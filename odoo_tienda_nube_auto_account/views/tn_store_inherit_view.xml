@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<odoo>
+    <record id="view_tn_store_form_auto_account" model="ir.ui.view">
+        <field name="name">tn.store.form.auto.account</field>
+        <field name="model">tn.store</field>
+        <field name="inherit_id" ref="odoo_tienda_nube.view_tn_store_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//page[@name='products']" position="before">
+                <page name="auto_account" string="Facturación y pagos automáticos">
+                    <group>
+                        <group>
+                            <field name="tn_auto_invoice_trigger" widget="radio"/>
+                            <field name="tn_invoice_journal_id" options="{'no_create': True}"/>
+                            <field name="tn_auto_validate_picking"/>
+                            <field name="tn_auto_validate_without_stock" invisible="not tn_auto_validate_picking"/>
+                        </group>
+                    </group>
+                </page>
+            </xpath>
+        </field>
+    </record>
+</odoo>

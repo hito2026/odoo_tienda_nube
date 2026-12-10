@@ -8,13 +8,13 @@ Conector de **Tienda Nube** para **Odoo** que permite sincronizar catálogo, cat
 
 ## Características principales
 
-- **Autenticación Tienda Nube por Access Token** a nivel compañía (`res.company`):  
-  - `tiendanube_access_token` (token) y `tiendanube_id` (store/user id).  
-  - Panel de configuración en la ficha de compañía (pestaña **Tienda Nube**).
+- **Multi tienda**: una compañía puede conectar varias tiendas de Tienda Nube (`tn.store`), cada una con su token y su propia configuración (lista de precios, stock y centros de distribución, impuestos, confirmación de ventas, campos a sincronizar, facturación automática y datos fiscales).  
+  - Menú **Tienda Nube → Configuración → Tiendas**.
+  - El mismo producto de Odoo puede publicarse en varias tiendas, cada una con su ID, publicación, envío gratis y categorías.
 - **Catálogo de productos**
-  - Campos de mapeo en `product.template` y `product.product` (IDs TN, URL pública, “Mostrar en tienda”, “Envío gratis”, categorías TN, precio promocional, stock ilimitado, dimensiones, MPN, grupo etario, género, etc.).
+  - Vínculos por tienda: `tn.product.binding` (plantilla ↔ producto TN: ID, URL pública, “Mostrar en tienda”, “Envío gratis”, categorías) y `tn.product.variant.binding` (variante ↔ variante TN, promo enviada). En la variante quedan los datos compartidos (precio promocional, stock ilimitado, dimensiones, MPN, grupo etario, género, etc.).
   - **Creación/actualización** de productos/variantes en Tienda Nube desde Odoo.
-  - **Sincronización masiva** mediante wizard de “*Mass Synchronize Products*” con acciones para setear y propagar `id_tn` por template/variantes.
+  - **Sincronización masiva** mediante wizard de “*Mass Synchronize Products*”: vincula por SKU o código de barras los productos de Odoo con los de una tienda (sirve para sumar una segunda tienda con el mismo catálogo).
   - **Imágenes**: controlador público para servir imágenes escaladas desde Odoo:  
     `GET /ati_tn_product_template_ids/<int:id>`
 - **Categorías Tienda Nube**
@@ -23,9 +23,9 @@ Conector de **Tienda Nube** para **Odoo** que permite sincronizar catálogo, cat
 - **Stock**
   - Modo de cálculo configurable: **Stock en mano** vs **Pronosticado** (`tn_config_stock`).  
   - **Tiempo real** (al confirmar movimientos) o **planificado por CRON** (cada 5 minutos por defecto).  
-  - Mapeo por almacén (`stock.warehouse.location_id_tn`) para identificar centros de distribución de Tienda Nube.
+  - Centros de distribución por tienda (`tn.store.location`): ID de Tienda Nube ↔ almacén de Odoo.
 - **Precios e impuestos**
-  - Lista de precios a usar (`tn_pricelist_id`).  
+  - Lista de precios por tienda (`tn_pricelist_id`); la promo de la regla de esa lista manda sobre la de la variante.  
   - Tipo de impuesto en precio: **Incluido** / **No incluido** (`tn_type_tax`).  
   - Sincroniza **precio normal** y **precio promocional** cuando corresponda.
 - **Pedidos / Eventos**
@@ -53,13 +53,15 @@ odoo_tienda_nube/
 │   ├── get_image_product_template_ids.py   # Servir imágenes de productos
 │   └── webhook_tiendanube.py               # Endpoint de Webhooks + dedupe/locking
 ├── models/
-│   ├── res_company_inherit.py              # Configuración + métodos core de sync TN
+│   ├── tn_store.py                         # Tienda (configuración) + métodos core de sync TN
+│   ├── tn_product_binding.py               # Vínculos producto/variante ↔ tienda
+│   ├── res_company_inherit.py              # Tiendas de la compañía
 │   ├── product_template_inherit.py         # Campos TN en template
 │   ├── product_product_inherit.py          # Campos TN en variante
 │   ├── category_tn.py                      # Categorías TN (M2M en productos)
 │   ├── sale_order_inherit.py               # Ajustes de ventas cuando aplica
 │   ├── stock_move_line_inherit.py          # Hook para stock realtime
-│   ├── stock_warehouse_inherit.py          # location_id_tn por almacén
+│   ├── stock_warehouse_inherit.py          # Centros de distribución TN del almacén
 │   ├── webhook_tn.py                       # Definición/gestión de webhooks TN
 │   ├── coupon_tn.py                        # Cupones TN
 │   └── tn_log.py                           # Logging unificado
@@ -91,7 +93,7 @@ odoo_tienda_nube/
 
 ## Configuración
 
-1. **Compañía** → pestaña **Tienda Nube**:
+1. **Tienda Nube → Configuración → Tiendas**: una ficha por tienda (la compañía muestra sus tiendas en la pestaña **Tienda Nube**).
    - `tiendanube_access_token`: Token de API (Bearer) provisto por Tienda Nube.  
    - `tiendanube_id`: ID de tienda/usuario.  
    - `tn_pricelist_id`: Lista de precios para sincronización.  
@@ -101,8 +103,10 @@ odoo_tienda_nube/
      - `tn_config_stock_realtime`: activar si querés actualización instantánea.
    - **Campos a sincronizar** (flags por nombre/categorías/precio promocional/dimensiones/sku/mpn/age group/género/costo/descripción/publicado/envío gratis, etc.).
 
-2. **Almacenes** (`stock.warehouse`):  
-   - Completar `location_id_tn` con el **ID de Centro de Distribución** de Tienda Nube (podés obtenerlos con el wizard **Get TN Locations**).
+   - **Recibir cambios de productos**: con dos tiendas que comparten productos, dejarlo activo en una sola para que una no pise lo que carga la otra.
+
+2. **Centros de distribución** (pestaña **Stock** de la tienda):  
+   - Vincular cada **Centro de Distribución** de Tienda Nube con un almacén (podés traerlos con el wizard **Sincronizar Almacenes de TN en Odoo**, eligiendo la tienda).
 
 3. **CRON de stock** (si *no* usás realtime):  
    - Job “**Actualizar Stock Tienda Nube**” corre cada **5 min** por defecto (`data/cron_update_stock_tn.xml`). Ajustar si es necesario.
@@ -110,7 +114,19 @@ odoo_tienda_nube/
 4. **Webhooks (opcional pero recomendado)**:  
    - Crear en Tienda Nube los webhooks de **categories/products/orders** apuntando a:  
      `POST https://TU_DOMINIO/webhook_tn/<code_event>`  
-   - El módulo implementa **deduplicación ~3s** y bloqueo de ejecución para evitar reprocesos.
+   - El módulo implementa **deduplicación ~3s** y bloqueo de ejecución para evitar reprocesos.  
+   - Varias tiendas pueden usar la misma URL: la tienda se identifica por el `store_id` que manda Tienda Nube.
+
+---
+
+## Agregar una segunda tienda
+
+1. **Configuración → Tiendas → Nuevo**: ID y token de la tienda, lista de precios, centros de distribución y el resto de la configuración.
+2. **Crear/Actualizar Webhooks de TN en Odoo** y **Crear categorías de TN en Odoo** eligiendo la tienda nueva.
+3. Si vende los mismos productos: **Sincronizar Masivamente Productos TN-Odoo** con la tienda nueva, por SKU o código de barras. Si no, **Crear en Tienda Nube** desde el producto después de agregar la tienda en su solapa Tienda Nube.
+4. En la tienda que no es la principal, desactivar **Recibir cambios de productos**.
+
+Al actualizar desde una versión de una sola tienda, la migración crea una tienda por cada compañía configurada con la misma configuración, y pasa a ella los IDs de productos, variantes, almacenes, órdenes, categorías, cupones y webhooks. Los datos anteriores quedan respaldados en las tablas `tn_mig_*`.
 
 ---
 
@@ -149,7 +165,7 @@ odoo_tienda_nube/
 
 ## Troubleshooting
 
-- **Stock no se actualiza**: revisar `location_id_tn` en cada almacén, flags de realtime/cron y permisos del token.  
+- **Stock no se actualiza**: revisar los centros de distribución de la tienda, flags de realtime/cron y permisos del token.  
 - **Precios incorrectos**: confirmar `tn_pricelist_id` y `tn_type_tax`.  
 - **Webhooks repetidos**: verificar que el emisor no reintente; el conector deduplica por ~3s.  
 - **Errores de API**: ver el menú de **Logs** (modelo `tn.log`) y el log del servidor Odoo.

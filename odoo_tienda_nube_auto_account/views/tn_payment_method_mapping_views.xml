@@ -7,6 +7,7 @@
             <list>
                 <field name="active"/>
                 <field name="company_id"/>
+                <field name="tn_store_id"/>
                 <field name="payment_method_tn"/>
                 <field name="gateway_tn"/>
                 <field name="journal_id"/>
@@ -23,6 +24,7 @@
                     <group>
                         <field name="active"/>
                         <field name="company_id"/>
+                        <field name="tn_store_id" options="{'no_create': True}"/>
                         <field name="payment_method_tn"/>
                         <field name="gateway_tn"/>
                         <field name="journal_id"/>

@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="UTF-8" ?>
 <odoo>
-    <record id="view_company_form_tn_l10n_ar" model="ir.ui.view">
-        <field name="name">Datos fiscales argentinos para Tienda Nube</field>
-        <field name="model">res.company</field>
-        <field name="inherit_id" ref="odoo_tienda_nube.view_company_form_tn" />
+    <record id="view_tn_store_form_l10n_ar" model="ir.ui.view">
+        <field name="name">tn.store.form.l10n.ar</field>
+        <field name="model">tn.store</field>
+        <field name="inherit_id" ref="odoo_tienda_nube.view_tn_store_form" />
         <field name="arch" type="xml">
             <xpath expr="//field[@name='tn_force_tax_ids']" position="after">
                 <field name="tn_default_afip_responsibility_id"

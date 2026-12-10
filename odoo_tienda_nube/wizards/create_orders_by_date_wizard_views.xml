@@ -10,6 +10,7 @@
                         <h3>Traerá las órdenes de Tienda Nube dentro del rango de fechas indicado. Las órdenes que ya existan en Odoo (por ID de Tienda Nube) no serán duplicadas.</h3>
                     </group>
                     <group>
+                        <field name="store_id" options="{'no_create': True}"/>
                         <field name="date_from"/>
                         <field name="date_to"/>
                     </group>

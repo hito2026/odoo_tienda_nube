@@ -8,7 +8,7 @@
         los contactos que crea el conector quedan sin ese dato y la factura no puede
         determinar bien el tipo de comprobante. Este modulo agrega:
 
-        - Responsabilidad ARCA por defecto configurable por compania, que se aplica a los
+        - Responsabilidad ARCA por defecto configurable por tienda, que se aplica a los
           contactos creados desde Tienda Nube.
         - Actualizacion automatica desde el padron de ARCA cuando el contacto tiene CUIT,
           usando la conexion de la localizacion (l10n_ar_edi_ux). Si falla, no traba la
@@ -16,7 +16,7 @@
           orden de venta para revisar los datos del contacto.
     """,
     "category": "Sale",
-    "version": "19.0.1.2.0",
+    "version": "19.0.1.3.0",
     "author": "Hitofusion",
     "website": "https://devoo.io",
     "license": "LGPL-3",
@@ -25,7 +25,7 @@
         "l10n_ar",
     ],
     "data": [
-        "views/res_company_inherit_view.xml",
+        "views/tn_store_inherit_view.xml",
         "views/sale_order_inherit_view.xml",
     ],
     "installable": True,

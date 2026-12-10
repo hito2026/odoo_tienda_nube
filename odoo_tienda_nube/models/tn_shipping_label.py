@@ -41,6 +41,7 @@ class TnShippingLabel(models.Model):
 
     sale_order_id = fields.Many2one('sale.order', 'Orden de venta', required=True, ondelete='cascade', index=True)
     company_id = fields.Many2one(related='sale_order_id.company_id', store=True)
+    tn_store_id = fields.Many2one(related='sale_order_id.tn_store_id', store=True, string='Tienda Nube')
     fulfillment_order_id = fields.Char('Fulfillment Order TN', required=True)
     label_id = fields.Char('ID etiqueta TN', required=True, index=True)
     status = fields.Selection(LABEL_STATUS, string='Estado', default='STARTED')
@@ -49,8 +50,8 @@ class TnShippingLabel(models.Model):
     reason = fields.Char('Motivo', help='Motivo informado por Tienda Nube o el transportista (fallo, cancelación)')
     attachment_id = fields.Many2one('ir.attachment', 'PDF', ondelete='set null')
 
-    def _tn_company(self):
-        return self.sale_order_id._tn_company()
+    def _tn_store(self):
+        return self.sale_order_id._tn_store()
 
     def _update_from_tn(self, data):
         """Actualiza la etiqueta con el objeto FulfillmentOrderLabel de la API."""
@@ -79,8 +80,8 @@ class TnShippingLabel(models.Model):
                     'La etiqueta %s todavía no está lista para descargar (estado: %s). '
                     'Usá "Actualizar etiquetas" en unos minutos.') % (
                     label.label_id, dict(LABEL_STATUS).get(label.status, label.status)))
-            company = label._tn_company()
-            docs = company._tn_labels_request(
+            store = label._tn_store()
+            docs = store._tn_labels_request(
                 'POST',
                 '/fulfillment-orders/%s/labels/%s/download' % (label.fulfillment_order_id, label.label_id),
                 params={'format': 'PDF', 'types': 'LABEL'},
@@ -144,21 +145,11 @@ class SaleOrderTnLabel(models.Model):
         for order in self:
             order.tn_label_count = len(order.tn_label_ids)
 
-    def _tn_company(self):
-        self.ensure_one()
-        if self.company_id.tiendanube_id:
-            return self.company_id
-        company = self.env['res.company'].sudo().search([('tiendanube_id', '=', self.store_id_tn)], limit=1) \
-            if self.store_id_tn else False
-        if not company:
-            raise ValidationError(_('No se encontró la empresa de Tienda Nube de la orden %s.') % self.name)
-        return company
-
     def _tn_fulfillment_orders(self):
         self.ensure_one()
         if not self.id_tn:
             raise ValidationError(_('La orden %s no está vinculada a Tienda Nube.') % self.name)
-        return self._tn_company()._tn_labels_request(
+        return self._tn_store()._tn_labels_request(
             'GET', '/orders/%s/fulfillment-orders' % self.id_tn) or []
 
     def _tn_sync_labels(self, fulfillment_orders):
@@ -186,7 +177,7 @@ class SaleOrderTnLabel(models.Model):
     def action_tn_create_label(self):
         """Pide a Tienda Nube la etiqueta de envío de cada fulfillment order abierto."""
         self.ensure_one()
-        company = self._tn_company()
+        store = self._tn_store()
         fulfillment_orders = self._tn_fulfillment_orders()
         self._tn_sync_labels(fulfillment_orders)
 
@@ -200,7 +191,7 @@ class SaleOrderTnLabel(models.Model):
                 'No hay envíos para etiquetar en la orden %s: ya tienen etiqueta vigente '
                 'o están entregados/cancelados.') % self.name)
 
-        result = company._tn_labels_request(
+        result = store._tn_labels_request(
             'POST', '/fulfillment-orders/labels', json=[{'id': fo['id']} for fo in to_request])
         self._tn_sync_labels(result or [])
         self.message_post(body=_(

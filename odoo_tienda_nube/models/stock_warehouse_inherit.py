@@ -5,4 +5,6 @@ from odoo import models, fields
 class StockWarehouseInherit(models.Model):
     _inherit = 'stock.warehouse'
 
-    location_id_tn = fields.Char('ID de Centros de Distribución en Tienda Nube', copy=False)
+    tn_location_ids = fields.One2many(
+        'tn.store.location', 'warehouse_id', string='Centros de distribución en Tienda Nube',
+        help="Centros de distribución de las tiendas de Tienda Nube que se abastecen de este almacén")

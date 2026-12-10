@@ -8,6 +8,9 @@
                 <form string="Asignar ID de Productos">
                         <h3>Sincroniza los productos correspondientes</h3>
                         <group>
+                            <field name="store_id" options="{'no_create': True}"/>
+                        </group>
+                        <group>
                             <field name="synchronize_products_ids">
                                 <list string="Productos" editable="top">
                                     <field name="product_id" options="{'no_create': True, 'no_open': True}"/>

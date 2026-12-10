@@ -42,7 +42,7 @@
         <field name="name">Productos de TN</field>
         <field name="res_model">product.template</field>
         <field name="view_mode">list,form</field>
-        <field name="domain">[('id_tn', '!=', False)]</field>
+        <field name="domain">[('tn_binding_ids', '!=', False)]</field>
     </record>
 
     <!-- Action -->
@@ -135,6 +135,7 @@
     <!-- Configuraciones -->
     <menuitem id="menu_settings_tn" name="Configuracion" parent="menu_tn" sequence="3"/>
 
+        <menuitem id="menu_tn_store" name="Tiendas" parent="menu_settings_tn" action="action_open_tn_store" sequence="0"/>
         <menuitem id="menu_coupon_tn" name="Cupones" parent="menu_settings_tn" action="action_open_coupon_tn" sequence="1"/>
         <menuitem id="menu_logs_tn" name="Logs" parent="menu_settings_tn" action="action_open_logs_tn" sequence="2"/>
         <menuitem id="menu_settings_webhooks_tn" name="Webhooks" parent="menu_settings_tn" sequence="3"/>

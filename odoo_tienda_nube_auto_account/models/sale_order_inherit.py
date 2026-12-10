@@ -69,8 +69,7 @@ class SaleOrderTnAutoAccount(models.Model):
         Corre despues de la confirmacion (la de la compañia y la que dispara el estado de
         pago TN), que es cuando existen los remitos."""
         self.ensure_one()
-        company = self.company_id
-        if not company.tn_auto_validate_picking or not self.id_tn:
+        if not self.id_tn or not self.tn_store_id.tn_auto_validate_picking:
             return False
         if self.state not in ("sale", "done"):
             return False
@@ -86,7 +85,7 @@ class SaleOrderTnAutoAccount(models.Model):
             )
             return False
 
-        force_without_stock = company.tn_auto_validate_without_stock
+        force_without_stock = self.tn_store_id.tn_auto_validate_without_stock
         validated = self.env["stock.picking"]
         # En rutas de varios pasos hay que validar en cadena: el OUT recien se puede
         # reservar cuando el picking interno esta hecho. Cada vuelta valida lo que ya se
@@ -282,27 +281,31 @@ class SaleOrderTnAutoAccount(models.Model):
 
         gateway = (self.gateway_tn or "").strip()
         Mapping = self.env["tn.payment.method.mapping"].sudo().with_company(self.company_id)
+        store = self.tn_store_id
 
-        domain_exact = [
-            ("company_id", "=", self.company_id.id),
-            ("payment_method_tn", "=", method),
-            ("gateway_tn", "=", gateway),
-            ("active", "=", True),
-        ]
-        mapping = Mapping.search(domain_exact, limit=1)
-        if mapping:
-            return mapping
+        # Primero el mapeo de la tienda de la orden; si no hay, uno general de la compañia
+        # (sin tienda). En cada nivel, metodo+gateway exacto y despues metodo con gateway '*'.
+        def _domain(store_value, gateway_value):
+            return [
+                ("company_id", "=", self.company_id.id),
+                ("tn_store_id", "=", store_value),
+                ("payment_method_tn", "=", method),
+                ("gateway_tn", "=", gateway_value),
+                ("active", "=", True),
+            ]
 
-        domain_fallback = [
-            ("company_id", "=", self.company_id.id),
-            ("payment_method_tn", "=", method),
-            ("gateway_tn", "=", ""),
-            ("active", "=", True),
-        ]
+        candidates = [_domain(store.id, gateway)]
         if gateway:
-            mapping = Mapping.search(domain_fallback, limit=1)
+            candidates.append(_domain(store.id, ""))
+        if store:
+            candidates.append(_domain(False, gateway))
+            if gateway:
+                candidates.append(_domain(False, ""))
+        for domain in candidates:
+            mapping = Mapping.search(domain, limit=1)
             if mapping:
                 return mapping
+        domain_exact, domain_fallback = candidates[0], _domain(store.id, "")
 
         def _build_mapping_log(created_with_temp_journal=False):
             if created_with_temp_journal:
@@ -321,6 +324,7 @@ class SaleOrderTnAutoAccount(models.Model):
                 mapping = Mapping.create(
                     {
                         "company_id": self.company_id.id,
+                        "tn_store_id": store.id,
                         "payment_method_tn": method,
                         "gateway_tn": gateway or "",
                         "journal_id": False,
@@ -341,6 +345,7 @@ class SaleOrderTnAutoAccount(models.Model):
                         mapping = Mapping.create(
                             {
                                 "company_id": self.company_id.id,
+                                "tn_store_id": store.id,
                                 "payment_method_tn": method,
                                 "gateway_tn": gateway or "",
                                 "journal_id": journal.id,
@@ -406,9 +411,9 @@ class SaleOrderTnAutoAccount(models.Model):
                 return False
 
         if invoice.state == "draft":
-            company_journal = self.company_id.tn_invoice_journal_id
-            if company_journal and invoice.journal_id != company_journal:
-                invoice.journal_id = company_journal
+            store_journal = self.tn_store_id.tn_invoice_journal_id
+            if store_journal and invoice.journal_id != store_journal:
+                invoice.journal_id = store_journal
             if not self._tn_post_invoice(invoice):
                 return invoice
             self._tn_log(
