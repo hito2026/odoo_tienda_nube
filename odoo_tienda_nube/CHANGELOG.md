@@ -1,5 +1,10 @@
 # Changelog — Tienda Nube ⇆ Odoo Connector
 
+## [17.0.6.11.0] - 2026-12-10
+### Added
+- Webhook `order/cancelled`: si la orden no tiene transferencias hechas ni facturas publicadas se cancela en Odoo (pickings, facturas en borrador y etiquetas). Si ya tiene, no se toca: se cancelan las etiquetas, queda nota y actividad "Cancelada en Tienda Nube: revisar".
+- Marca "Cancelada en Tienda Nube" en la orden (cinta y filtros) y en la transferencia (aviso "no despachar" en formulario y Código de barras, filtro). No se pide ni imprime etiqueta para esas transferencias.
+
 ## [17.0.6.10.0] - 2026-12-10
 ### Added
 - Cancelar etiqueta de envío en Tienda Nube desde Odoo: botón "Cancelar etiqueta" en la orden y "Cancelar" en cada etiqueta (PATCH /fulfillment-orders/labels/status, estado CANCELED). Si el transportista la rechaza (p. ej. ya despachada) se muestra el motivo.

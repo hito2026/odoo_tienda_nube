@@ -79,12 +79,31 @@
                         invisible="not id_tn or state not in ('sale', 'done')"
                         confirm="Se marca la orden como empaquetada en Tienda Nube. ¿Continuar?"/>
             </xpath>
+            <xpath expr="//sheet" position="inside">
+                <field name="tn_cancelled_in_tn" invisible="1"/>
+                <widget name="web_ribbon" title="Cancelada en TN" bg_color="text-bg-danger"
+                        invisible="not tn_cancelled_in_tn or state == 'cancel'"/>
+            </xpath>
             <xpath expr="//page[@name='tienda_nube_page']/group[1]" position="before">
                 <field name="tn_label_count" invisible="1"/>
                 <group string="Etiquetas de envío" invisible="not tn_label_count">
                     <field name="tn_label_ids" nolabel="1" colspan="2" readonly="1"
                            context="{'tree_view_ref': 'odoo_tienda_nube.view_tn_shipping_label_tree'}"/>
                 </group>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="view_sales_order_filter_tn_cancelled" model="ir.ui.view">
+        <field name="name">sale.order.search.tn.cancelled</field>
+        <field name="model">sale.order</field>
+        <field name="inherit_id" ref="sale.view_sales_order_filter"/>
+        <field name="arch" type="xml">
+            <xpath expr="//search" position="inside">
+                <filter string="Cancelada en Tienda Nube" name="filter_tn_cancelled"
+                        domain="[('tn_cancelled_in_tn', '=', True)]"/>
+                <filter string="Cancelada en TN sin cancelar en Odoo" name="filter_tn_cancelled_open"
+                        domain="[('tn_cancelled_in_tn', '=', True), ('state', '!=', 'cancel')]"/>
             </xpath>
         </field>
     </record>

@@ -244,6 +244,9 @@ class SaleOrderTnLabel(models.Model):
     _inherit = 'sale.order'
 
     tn_label_ids = fields.One2many('tn.shipping.label', 'sale_order_id', string='Etiquetas de envío TN')
+    tn_cancelled_in_tn = fields.Boolean(
+        'Cancelada en Tienda Nube', copy=False, readonly=True, index=True,
+        help="Tienda Nube avisó (webhook order/cancelled) que la orden se canceló allá.")
     tn_label_count = fields.Integer(compute='_compute_tn_label_count')
 
     @api.depends('tn_label_ids')
@@ -427,6 +430,42 @@ class SaleOrderTnLabel(models.Model):
         for order in self.filtered(lambda o: o.id_tn and o.tn_label_ids):
             order._tn_cancel_labels_on_order_cancel()
         return res
+
+    def _tn_cancel_from_tn(self):
+        """La orden se canceló en Tienda Nube (webhook order/cancelled).
+
+        Si no tiene nada entregado ni facturado se cancela en Odoo (pickings, facturas en borrador
+        y etiquetas). Si ya tiene movimientos hechos o facturas publicadas no se toca: se cancelan
+        las etiquetas y se deja una actividad para revisarla a mano."""
+        self.ensure_one()
+        first_time = not self.tn_cancelled_in_tn
+        self.tn_cancelled_in_tn = True
+        if self.state == 'cancel':
+            return 'already'
+        done = self.picking_ids.filtered(lambda p: p.state == 'done')
+        posted = self.invoice_ids.filtered(lambda m: m.state == 'posted')
+        if not done and not posted and not self.locked:
+            self._action_cancel()
+            self.message_post(body=_('Venta cancelada automáticamente: se canceló en Tienda Nube.'))
+            return 'cancelled'
+        if not first_time:
+            return 'review'
+        if self.tn_label_ids:
+            self._tn_cancel_labels_on_order_cancel()
+        reasons = []
+        if done:
+            reasons.append(_('transferencias hechas: %s') % ', '.join(done.mapped('name')))
+        if posted:
+            reasons.append(_('facturas publicadas: %s') % ', '.join(posted.mapped('name')))
+        if self.locked:
+            reasons.append(_('la orden está bloqueada'))
+        note = _('La orden se canceló en Tienda Nube pero no se canceló en Odoo (%s). Revisar devolución, '
+                 'nota de crédito o reintegro.') % '; '.join(reasons)
+        self.message_post(body=note)
+        self.activity_schedule(
+            'mail.mail_activity_data_todo', summary=_('Cancelada en Tienda Nube: revisar'), note=note,
+            user_id=self.user_id.id or self.env.ref('base.user_admin').id)
+        return 'review'
 
     def _tn_cancel_labels_on_order_cancel(self):
         """Al cancelar la venta en Odoo cancela sus etiquetas en TN. Nunca bloquea la cancelación."""
