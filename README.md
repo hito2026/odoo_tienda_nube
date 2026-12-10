@@ -1,4 +1,4 @@
-# Tienda Nube ⇆ Odoo Connector (Devoo)
+# Tienda Nube ⇆ Odoo Connector (Hitofusion)
 
 Conector de **Tienda Nube** para **Odoo** que permite sincronizar catálogo, categorías, variantes, precios, stock, pedidos, cupones y metadatos comerciales entre ambas plataformas. Incluye **webhooks** para eventos de Tienda Nube, **wizards** de importación/sincronización masiva y un **log centralizado** de eventos.
 
@@ -181,6 +181,6 @@ Al actualizar desde una versión de una sola tienda, la migración crea una tien
 
 ## Créditos
 
-- **Devoo** — Implementación y mantenimiento.
-- Sitio web: https://devoo.io
+- **Hitofusion** — Implementación y mantenimiento. Sitio web: https://www.hitofusion.com
+- Basado en el trabajo original de Iván Arriola y Valentín Romero (LGPL-3).
 
