@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<odoo>
+    <record id="view_company_form_tn_barcode" model="ir.ui.view">
+        <field name="name">res.company.form.tn.barcode</field>
+        <field name="model">res.company</field>
+        <field name="inherit_id" ref="odoo_tienda_nube.view_company_form_tn"/>
+        <field name="arch" type="xml">
+            <field name="tn_packed_picking_type_ids" position="after">
+                <field name="tn_label_print_picking_type_ids" widget="many2many_tags"
+                       domain="[('company_id', '=', id)]"
+                       options="{'no_create': True, 'no_create_edit': True}"/>
+                <div colspan="2" class="text-muted">
+                    En Código de barras la etiqueta se imprime con el botón "Etiqueta Tienda Nube" o escaneando
+                    el código de la hoja <b>Comandos Tienda Nube</b> (Imprimir, en esta compañía).
+                </div>
+            </field>
+        </field>
+    </record>
+</odoo>

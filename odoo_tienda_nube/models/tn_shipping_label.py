@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 import base64
 import logging
+import time
 import traceback
 from datetime import timedelta
 
@@ -8,6 +9,7 @@ import requests
 
 from odoo import _, api, fields, models
 from odoo.exceptions import ValidationError
+from odoo.tools import pdf
 
 _logger = logging.getLogger(__name__)
 
@@ -27,8 +29,54 @@ LABEL_READY = ('READY_TO_USE', 'DOWNLOADED')
 LABEL_DEAD = ('FAILED', 'CANCELED')
 # El carrier todavía la está generando (pasan solas a FAILED a los 30 min)
 LABEL_PENDING = ('STARTED', 'IN_PROGRESS', 'READY_TO_DOWNLOAD')
+# Al imprimir una etiqueta recién pedida se espera hasta TRIES x SECONDS a que esté lista
+LABEL_WAIT_TRIES = 4
+LABEL_WAIT_SECONDS = 2
 # Fulfillment orders a los que no tiene sentido pedirles etiqueta
 FO_CLOSED = ('DELIVERED', 'CANCELED', 'CANCELLED')
+# Fulfillment orders que todavía se pueden marcar como empaquetados
+FO_PACKABLE = ('UNPACKED', 'IN_PREPARATION')
+
+# Motivos de fallo de la Labels API, con qué hacer en cada caso
+LABEL_REASON_HELP = {
+    'INSUFFICIENT_FUND_ERROR': 'Saldo insuficiente en la cuenta del transportista con la que Tienda Nube genera '
+                               'la etiqueta (Envío Nube / cuenta de envíos de la tienda; no es el saldo de ventas '
+                               'de Pago Nube). Cargá saldo en esa cuenta y volvé a generar la etiqueta.',
+    'BALANCE_ERROR': 'Saldo insuficiente en la cuenta del transportista. Cargá saldo y volvé a generar la etiqueta.',
+    'AUTHORIZATION_ERROR': 'El transportista rechazó la autorización de la cuenta de envíos de la tienda.',
+    'CARRIER_UNAVAILABLE_ERROR': 'El método de envío de la orden no admite etiquetas por API '
+                                 '(solo transportistas nativos o de apps).',
+    'CARRIER_NOT_FOUND': 'Tienda Nube no encontró el transportista del envío.',
+    'CARRIER_DOCUMENT_ERROR': 'El transportista no pudo generar el documento de la etiqueta.',
+    'CARRIER_ERROR': 'Error del transportista al generar la etiqueta.',
+    'LIMIT_ERROR': 'Se alcanzó el límite de etiquetas para el envío.',
+}
+
+
+def tn_label_reason_text(reason):
+    """Texto legible para el objeto reason {type, message} de la Labels API."""
+    if not reason:
+        return ''
+    if isinstance(reason, str):
+        return reason
+    kind = reason.get('type') or ''
+    message = reason.get('message') or ''
+    text = ('%s: %s' % (kind, message)).strip(': ')
+    help_text = LABEL_REASON_HELP.get(kind)
+    return '%s — %s' % (help_text, text) if help_text else text
+
+
+class IrAttachment(models.Model):
+    _inherit = 'ir.attachment'
+
+    def _tn_label_download_action(self):
+        """Descarga el PDF de la etiqueta (lo toma el programa de impresión de etiquetas)."""
+        self.ensure_one()
+        return {
+            'type': 'ir.actions.act_url',
+            'url': '/web/content/%d?download=true' % self.id,
+            'target': 'new',
+        }
 
 
 class TnShippingLabel(models.Model):
@@ -48,7 +96,7 @@ class TnShippingLabel(models.Model):
     status = fields.Selection(LABEL_STATUS, string='Estado', default='STARTED')
     tracking_code = fields.Char('Código de seguimiento')
     tracking_url = fields.Char('URL de seguimiento')
-    reason = fields.Char('Motivo', help='Motivo informado por Tienda Nube o el transportista (fallo, cancelación)')
+    reason = fields.Text('Motivo', help='Motivo informado por Tienda Nube o el transportista (fallo, cancelación)')
     attachment_id = fields.Many2one('ir.attachment', 'PDF', ondelete='set null')
 
     def _tn_company(self):
@@ -66,11 +114,18 @@ class TnShippingLabel(models.Model):
             'tracking_url': tracking.get('url') or self.tracking_url,
         }
         if reason:
-            vals['reason'] = ('%s: %s' % (reason.get('type') or '', reason.get('message') or '')).strip(': ')
+            vals['reason'] = tn_label_reason_text(reason)
         self.write(vals)
 
     def action_download(self):
         """Descarga el PDF de la etiqueta, lo adjunta a la orden y lo abre."""
+        attachments = self._tn_download()
+        if len(attachments) == 1:
+            return attachments._tn_label_download_action()
+        return True
+
+    def _tn_download(self):
+        """Baja (si hace falta) el PDF de cada etiqueta lista y devuelve los adjuntos."""
         attachments = self.env['ir.attachment']
         for label in self:
             if label.attachment_id:
@@ -90,13 +145,13 @@ class TnShippingLabel(models.Model):
             doc = next((d for d in docs if d.get('type') == 'LABEL'), docs[0] if docs else None)
             if not doc or not doc.get('url'):
                 raise ValidationError(_('Tienda Nube no devolvió el documento de la etiqueta %s.') % label.label_id)
-            pdf = requests.get(doc['url'], timeout=60)
-            pdf.raise_for_status()
+            response = requests.get(doc["url"], timeout=60)
+            response.raise_for_status()
             order = label.sale_order_id
             attachment = self.env['ir.attachment'].create({
                 'name': 'Etiqueta envío %s (%s).pdf' % (order.number_tn or order.name, label.label_id[-6:]),
                 'type': 'binary',
-                'datas': base64.b64encode(pdf.content),
+                'datas': base64.b64encode(response.content),
                 'res_model': 'sale.order',
                 'res_id': order.id,
                 'mimetype': 'application/pdf',
@@ -107,13 +162,7 @@ class TnShippingLabel(models.Model):
                 attachment_ids=attachment.ids,
             )
             attachments |= attachment
-        if len(attachments) == 1:
-            return {
-                'type': 'ir.actions.act_url',
-                'url': '/web/content/%d?download=true' % attachments.id,
-                'target': 'new',
-            }
-        return True
+        return attachments
 
     @api.model
     def cron_refresh_labels(self):
@@ -185,12 +234,14 @@ class SaleOrderTnLabel(models.Model):
             self.tn_label_ids.filtered(
                 lambda l: l.status == 'READY_TO_USE' and not l.attachment_id).action_download()
 
-    def action_tn_create_label(self):
-        """Pide a Tienda Nube la etiqueta de envío de cada fulfillment order abierto."""
+    def _tn_request_labels(self, fulfillment_orders=None):
+        """Pide etiqueta para los fulfillment orders abiertos sin etiqueta vigente.
+        Devuelve la cantidad pedida (0 si no había nada para pedir)."""
         self.ensure_one()
         company = self._tn_company()
-        fulfillment_orders = self._tn_fulfillment_orders()
-        self._tn_sync_labels(fulfillment_orders)
+        if fulfillment_orders is None:
+            fulfillment_orders = self._tn_fulfillment_orders()
+            self._tn_sync_labels(fulfillment_orders)
 
         with_label = self.tn_label_ids.filtered(lambda l: l.status not in LABEL_DEAD).mapped('fulfillment_order_id')
         to_request = [
@@ -198,9 +249,7 @@ class SaleOrderTnLabel(models.Model):
             if fo.get('status') not in FO_CLOSED and fo['id'] not in with_label
         ]
         if not to_request:
-            raise ValidationError(_(
-                'No hay envíos para etiquetar en la orden %s: ya tienen etiqueta vigente '
-                'o están entregados/cancelados.') % self.name)
+            return 0
 
         result = company._tn_labels_request(
             'POST', '/fulfillment-orders/labels', json=[{'id': fo['id']} for fo in to_request])
@@ -211,6 +260,15 @@ class SaleOrderTnLabel(models.Model):
         self.env['tn.log'].create_log(
             'Etiqueta solicitada %s' % self.name, 'Fulfillment orders: %s' % ', '.join(fo['id'] for fo in to_request),
             'sale.order', self.id, 'success')
+        return len(to_request)
+
+    def action_tn_create_label(self):
+        """Pide a Tienda Nube la etiqueta de envío de cada fulfillment order abierto."""
+        self.ensure_one()
+        if not self._tn_request_labels():
+            raise ValidationError(_(
+                'No hay envíos para etiquetar en la orden %s: ya tienen etiqueta vigente '
+                'o están entregados/cancelados.') % self.name)
         return {
             'type': 'ir.actions.client',
             'tag': 'display_notification',
@@ -241,4 +299,145 @@ class SaleOrderTnLabel(models.Model):
             'type': 'ir.actions.client',
             'tag': 'display_notification',
             'params': {'title': _('Etiquetas Tienda Nube'), 'message': message, 'type': kind},
+        }
+
+    # ------------------------------------------------------------------
+    # Impresión
+    def _tn_labels_to_print(self):
+        """Última etiqueta lista de cada envío (fulfillment order)."""
+        self.ensure_one()
+        labels = self.env['tn.shipping.label']
+        seen = set()
+        for label in self.tn_label_ids.filtered(lambda l: l.status in LABEL_READY).sorted('id', reverse=True):
+            if label.fulfillment_order_id not in seen:
+                seen.add(label.fulfillment_order_id)
+                labels |= label
+        return labels
+
+    def _tn_wait_labels(self):
+        """Espera unos segundos a que el transportista genere la etiqueta recién pedida."""
+        for _attempt in range(LABEL_WAIT_TRIES):
+            if not self.tn_label_ids.filtered(lambda l: l.status in LABEL_PENDING):
+                return
+            time.sleep(LABEL_WAIT_SECONDS)
+            self._tn_refresh_labels()
+
+    def _tn_print_label(self, picking=None, source=None, request=True):
+        """Devuelve la acción que abre el PDF de la etiqueta de la orden.
+
+        Si no tiene etiqueta vigente y request=True la pide a Tienda Nube (puede tener costo)
+        y espera unos segundos a que esté. Si sigue sin estar, devuelve un aviso."""
+        self.ensure_one()
+        fulfillment_orders = self._tn_fulfillment_orders()
+        self._tn_sync_labels(fulfillment_orders)
+        requested = 0
+        if request and not self.tn_label_ids.filtered(lambda l: l.status in LABEL_PENDING):
+            requested = self._tn_request_labels(fulfillment_orders)
+        if requested or self.tn_label_ids.filtered(lambda l: l.status in LABEL_PENDING):
+            self._tn_wait_labels()
+
+        labels = self._tn_labels_to_print()
+        if not labels:
+            return self._tn_print_label_notice()
+        attachments = labels._tn_download()
+        if len(attachments) > 1:
+            attachments = self._tn_merged_labels(attachments)
+        record = picking or self
+        record.message_post(body=_('Etiqueta de envío Tienda Nube impresa%s por %s.') % (
+            (' %s' % source) if source else '', self.env.user.name))
+        return attachments._tn_label_download_action()
+
+    def _tn_print_label_notice(self):
+        pending = self.tn_label_ids.filtered(lambda l: l.status in LABEL_PENDING)
+        failed = self.tn_label_ids.filtered(lambda l: l.status in LABEL_DEAD)
+        if pending:
+            message, kind = _('La etiqueta todavía se está generando. Volvé a imprimir en unos segundos.'), 'warning'
+        elif failed:
+            message, kind = _('La etiqueta falló: %s') % (failed[0].reason or failed[0].status), 'danger'
+        else:
+            message, kind = _('La orden %s no tiene etiqueta de envío en Tienda Nube.') % self.name, 'warning'
+        return {
+            'type': 'ir.actions.client',
+            'tag': 'display_notification',
+            'params': {'title': _('Etiqueta Tienda Nube'), 'message': message, 'type': kind, 'sticky': kind == 'danger'},
+        }
+
+    def _tn_merged_labels(self, attachments):
+        """Un solo PDF con las etiquetas de todos los envíos de la orden."""
+        name = 'Etiquetas envío %s.pdf' % (self.number_tn or self.name)
+        merged = pdf.merge_pdf([base64.b64decode(a.datas) for a in attachments.sorted('id')])
+        existing = self.env['ir.attachment'].search([
+            ('res_model', '=', 'sale.order'), ('res_id', '=', self.id), ('name', '=', name)], limit=1)
+        if existing:
+            existing.write({'datas': base64.b64encode(merged)})
+            return existing
+        return self.env['ir.attachment'].create({
+            'name': name,
+            'type': 'binary',
+            'datas': base64.b64encode(merged),
+            'res_model': 'sale.order',
+            'res_id': self.id,
+            'mimetype': 'application/pdf',
+        })
+
+    def action_tn_print_label(self):
+        return self._tn_print_label(source=_('desde la orden de venta'))
+
+    # ------------------------------------------------------------------
+    # Empaquetado
+    def _tn_mark_packed(self):
+        """Pasa a PACKED los fulfillment orders de la orden que todavía no se empaquetaron.
+        Devuelve (ids marcados, fulfillment orders leídos)."""
+        self.ensure_one()
+        company = self._tn_company()
+        fulfillment_orders = self._tn_fulfillment_orders()
+        packed = []
+        for fo in fulfillment_orders:
+            if fo.get('status') in FO_PACKABLE:
+                company._tn_labels_request(
+                    'PATCH', '/orders/%s/fulfillment-orders/%s' % (self.id_tn, fo['id']),
+                    json={'status': 'PACKED'})
+                packed.append(fo['id'])
+        if packed:
+            self.env['tn.log'].create_log(
+                'Empaquetado en TN %s' % self.name, 'Fulfillment orders: %s' % ', '.join(packed),
+                'sale.order', self.id, 'success')
+        return packed, fulfillment_orders
+
+    def _tn_mark_packed_from_picking(self, picking):
+        """Marca la orden como empaquetada en TN al validar una transferencia.
+        Nunca bloquea la validación: los errores quedan en el chatter y en el log."""
+        self.ensure_one()
+        try:
+            with self.env.cr.savepoint():
+                packed, _fos = self._tn_mark_packed()
+        except Exception as e:
+            _logger.warning('TN: no se pudo marcar empaquetada %s: %s', self.name, e)
+            self.env['tn.log'].create_log(
+                'Empaquetado en TN: error en %s' % self.name, str(e),
+                'sale.order', self.id, 'error', traceback.format_exc())
+            self.message_post(body=_('No se pudo marcar la orden como empaquetada en Tienda Nube al validar %s: %s')
+                              % (picking.name, e))
+            return
+        if packed:
+            self.message_post(body=_('Orden marcada como empaquetada en Tienda Nube al validar %s.') % picking.name)
+
+    def action_tn_mark_packed(self):
+        self.ensure_one()
+        packed, fulfillment_orders = self._tn_mark_packed()
+        if not packed:
+            states = ', '.join(sorted({fo.get('status') or '?' for fo in fulfillment_orders})) or '-'
+            raise ValidationError(_(
+                'No hay envíos para marcar como empaquetados en la orden %s (estado en Tienda Nube: %s).')
+                % (self.name, states))
+        self.message_post(body=_('Orden marcada como empaquetada en Tienda Nube (%s envío/s).') % len(packed))
+        return {
+            'type': 'ir.actions.client',
+            'tag': 'display_notification',
+            'params': {
+                'title': _('Tienda Nube'),
+                'message': _('Orden marcada como empaquetada.'),
+                'type': 'success',
+                'next': {'type': 'ir.actions.client', 'tag': 'soft_reload'},
+            },
         }

@@ -1,5 +1,15 @@
 # Changelog — Tienda Nube ⇆ Odoo Connector
 
+## [18.0.7.2.0] - 2026-12-10
+### Added
+- Imprimir la etiqueta de envío de Tienda Nube (PDF) desde la transferencia (botón "Etiqueta Tienda Nube") y desde la orden ("Imprimir etiqueta"). Si la orden no tiene etiqueta vigente la pide a TN (con confirmación, puede tener costo) y espera unos segundos a que el transportista la genere; si sigue en proceso o falla, avisa con el motivo. Con varios envíos arma un solo PDF. Nota en el chatter de quién la imprimió.
+- Nuevo módulo `odoo_tienda_nube_barcode` (se instala solo con la app Código de barras): botón en la operación, comando para escanear `OBTTNLB` (hoja "Comandos Tienda Nube" en Imprimir de la compañía) e impresión automática al validar los tipos configurados.
+- Transferencias: campo "Pedido de Tienda Nube" con filtros "Tienda Nube" / "Otros canales", agrupación, columna con el N° de TN y etiqueta en el formulario (port de 17.0.6.7.0).
+- Marcar la orden como empaquetada en Tienda Nube al validar los tipos configurados en "Marcar empaquetado en TN al validar", y botón manual en la orden (port de 17.0.6.6.0).
+### Changed
+- Etiquetas: los fallos de la Labels API se muestran con una explicación de qué hacer (saldo insuficiente, transportista no disponible, etc.).
+- Depende de `sale_stock`.
+
 ## [18.0.7.0.12] - 2026-07-03
 
 ### Added
