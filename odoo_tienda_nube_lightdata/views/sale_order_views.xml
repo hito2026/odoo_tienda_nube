@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<odoo>
+    <record id="view_sale_order_tn_lightdata" model="ir.ui.view">
+        <field name="name">sale.order.form.tn.lightdata</field>
+        <field name="model">sale.order</field>
+        <field name="inherit_id" ref="odoo_tienda_nube.view_sale_order_tienda_nube_inherit"/>
+        <field name="arch" type="xml">
+            <field name="shipping_tracking_url_tn" position="after">
+                <field name="lightdata_shipping" invisible="1"/>
+                <label for="lightdata_envio_id" invisible="not lightdata_shipping"/>
+                <div class="o_row" invisible="not lightdata_shipping">
+                    <field name="lightdata_envio_id"/>
+                    <button name="action_lightdata_find_envio" type="object" string="Buscar en LightData"
+                            class="btn-link" icon="fa-search"/>
+                </div>
+                <field name="lightdata_tracking_url" widget="url" readonly="1"
+                       invisible="not lightdata_shipping or not lightdata_tracking_url"/>
+            </field>
+        </field>
+    </record>
+</odoo>
