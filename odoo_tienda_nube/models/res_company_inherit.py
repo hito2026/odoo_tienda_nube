@@ -56,6 +56,10 @@ class TiendaNubeResCompanyInherit(models.Model):
              "Ej.: ZD421 203 dpi o 300 dpi según el modelo (300 dpi dice 'ZD421 300 dpi' o '-300' en la etiqueta de la impresora).")
     tn_label_zpl_width_mm = fields.Integer('Ancho etiqueta (mm)', default=100)
     tn_label_zpl_height_mm = fields.Integer('Alto etiqueta (mm)', default=150)
+    tn_label_zpl_offset_mm = fields.Integer(
+        'Desplazamiento vertical (mm)', default=0,
+        help="La etiqueta ZPL sale centrada en el papel. Positivo la baja, negativo la sube (en mm). "
+             "Nunca se sale del papel: si no hay lugar queda pegada al borde.")
     tn_config_confirmation_sale = fields.Boolean('Confirmar venta', help="Si esta activo se confirma la venta al crear la orden de venta, sino se deja en estado borrador")
     tn_config_stock_realtime = fields.Boolean('Stock en tiempo real', help="Si esta activo se actualiza el stock en tiempo real, sino se actualiza cada 30 minutos")
     tn_pricelist_id = fields.Many2one('product.pricelist', string='Lista de Precios Tienda Nube', help="Lista de precios que se usara para los productos de Tienda Nube")
