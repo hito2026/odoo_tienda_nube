@@ -124,17 +124,20 @@ class SaleOrder(models.Model):
         store = self._lightdata_store()
         if store.lightdata_zpl_source == 'lightdata':
             did = self.lightdata_envio_id
-            return store._lightdata_request('/obtener-etiqueta', {
+            zpl = store._lightdata_request('/obtener-etiqueta', {
                 'idEnvio': int(did) if did.isdigit() else did,
                 'tipoEtiqueta': int(store.lightdata_label_type or 1),
                 'zpl': 1,
             }, expect_file=True)
+            return label_zpl.shift_zpl(
+                zpl, dpi=int(store.tn_label_zpl_dpi or 203), offset_mm=store.tn_label_zpl_offset_mm or 0)
         try:
             zpl = label_zpl.pdf_to_zpl(
                 self._lightdata_label_pdf(),
                 dpi=int(store.tn_label_zpl_dpi or 203),
                 width_mm=store.tn_label_zpl_width_mm or 100,
                 height_mm=store.tn_label_zpl_height_mm or 150,
+                offset_mm=store.tn_label_zpl_offset_mm or 0,
             )
         except label_zpl.ZplError as e:
             raise UserError(_('Etiqueta LightData de %s: %s') % (self.name, e)) from e
