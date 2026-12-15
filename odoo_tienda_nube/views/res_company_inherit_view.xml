@@ -39,6 +39,7 @@
                                 <field name="tn_label_zpl_width_mm" class="oe_inline"/> x
                                 <field name="tn_label_zpl_height_mm" class="oe_inline"/> mm
                             </div>
+                            <field name="tn_label_zpl_offset_mm"/>
                         </group>
                     </group>
 

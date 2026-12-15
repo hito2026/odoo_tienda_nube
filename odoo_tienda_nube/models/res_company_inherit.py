@@ -60,6 +60,10 @@ class TiendaNubeResCompanyInherit(models.Model):
              "Ej.: ZD421 203 dpi o 300 dpi según el modelo (300 dpi dice 'ZD421 300 dpi' o '-300' en la etiqueta de la impresora).")
     tn_label_zpl_width_mm = fields.Integer('Ancho etiqueta (mm)', default=100)
     tn_label_zpl_height_mm = fields.Integer('Alto etiqueta (mm)', default=150)
+    tn_label_zpl_offset_mm = fields.Integer(
+        'Desplazamiento vertical (mm)', default=0,
+        help="La etiqueta ZPL sale centrada en el papel. Positivo la baja, negativo la sube (en mm). "
+             "Nunca se sale del papel: si no hay lugar queda pegada al borde.")
     tn_stock_threshold_percent = fields.Float(
         'Umbral de stock TN (%)',
         digits=(5, 2),

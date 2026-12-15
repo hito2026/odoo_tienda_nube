@@ -11,6 +11,7 @@ Ghostscript. En Odoo.sh pypdfium2 se instala desde el requirements.txt del repo.
 import io
 import logging
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -220,15 +221,32 @@ def image_to_gfa(image):
     return '^GFA,%d,%d,%d,%s' % (total, total, bytes_per_row, ''.join(rows))
 
 
-def pdf_to_zpl(content, dpi=203, width_mm=100, height_mm=150):
-    """ZPL (texto) con una etiqueta por página del PDF."""
+def pdf_to_zpl(content, dpi=203, width_mm=100, height_mm=150, offset_mm=0):
+    """ZPL (texto) con una etiqueta por página del PDF.
+
+    La etiqueta va centrada; offset_mm la corre hacia abajo (positivo) o hacia arriba (negativo)
+    sin salirse del papel."""
     dpmm = _dots_per_mm(dpi)
     width_dots = int(round(width_mm * dpmm))
     height_dots = int(round(height_mm * dpmm))
+    offset_dots = int(round((offset_mm or 0) * dpmm))
     labels = []
     for image in _fit_pages(content, dpi, width_dots, height_dots):
         x = max((width_dots - image.width) // 2, 0)
-        y = max((height_dots - image.height) // 2, 0)
+        room = max(height_dots - image.height, 0)
+        y = min(max(room // 2 + offset_dots, 0), room)
         labels.append('^XA^PW%d^LL%d^LH0,0^FO%d,%d%s^FS^XZ' % (
             width_dots, height_dots, x, y, image_to_gfa(image)))
     return '\n'.join(labels) + '\n'
+
+
+def shift_zpl(zpl, dpi=203, offset_mm=0):
+    """Corre hacia abajo un ZPL ya armado (p. ej. el de un transportista): agrega ^LH al principio
+    de cada etiqueta y alarga ^LL lo mismo. Solo hacia abajo (^LH no admite negativos)."""
+    offset_dots = int(round((offset_mm or 0) * _dots_per_mm(dpi)))
+    if offset_dots <= 0:
+        return zpl
+    text = zpl.decode() if isinstance(zpl, bytes) else zpl
+    text = re.sub(r'\^LL(\d+)', lambda m: '^LL%d' % (int(m.group(1)) + offset_dots), text)
+    text = text.replace('^XA', '^XA^LH0,%d' % offset_dots)
+    return text.encode() if isinstance(zpl, bytes) else text

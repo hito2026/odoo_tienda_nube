@@ -252,6 +252,7 @@ class TnShippingLabel(models.Model):
                     dpi=int(company.tn_label_zpl_dpi or 203),
                     width_mm=company.tn_label_zpl_width_mm or 100,
                     height_mm=company.tn_label_zpl_height_mm or 150,
+                    offset_mm=company.tn_label_zpl_offset_mm or 0,
                 ))
             except label_zpl.ZplError as e:
                 raise UserError(_('Etiqueta %s: %s') % (label.label_id, e)) from e

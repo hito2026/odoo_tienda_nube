@@ -1,5 +1,9 @@
 # Changelog — Tienda Nube ⇆ Odoo Connector
 
+## [17.0.6.13.0] - 2026-12-15
+### Added
+- "Desplazamiento vertical (mm)" para etiquetas ZPL (Compañía → Tienda Nube → Envíos): la etiqueta sale centrada en el papel y este valor la baja (positivo) o la sube (negativo) sin salirse del papel. También se aplica a las etiquetas de LightData (convertidas o ZPL nativo, en ese caso solo hacia abajo).
+
 ## [17.0.6.12.0] - 2026-12-10
 ### Added
 - Etiquetas en ZPL para impresoras Zebra: Tienda Nube solo da PDF, Odoo lo convierte en el momento (cada página se rasteriza a la resolución de la impresora, se recorta al contenido, se ajusta al tamaño de etiqueta y se manda como gráfico ^GFA comprimido). No se guarda nada.
