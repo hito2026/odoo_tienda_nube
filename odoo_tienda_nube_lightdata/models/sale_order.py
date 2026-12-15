@@ -4,6 +4,7 @@ import logging
 import traceback
 
 from odoo import _, api, fields, models
+from odoo.fields import Domain
 from odoo.exceptions import UserError, ValidationError
 from odoo.tools import pdf
 
@@ -71,6 +72,26 @@ class SaleOrder(models.Model):
         except (ValueError, SyntaxError):
             return {}
         return payload if isinstance(payload, dict) else {}
+
+    @api.model
+    def _lightdata_shipping_order_ids(self):
+        """IDs de las órdenes que van por LightData, según la configuración de cada tienda.
+        Preselecciona por SQL (transporte o app en el JSON de la orden) y confirma en Python."""
+        domains = []
+        for store in self.env['tn.store'].sudo().search([('lightdata_enabled', '=', True)]):
+            parts = []
+            carriers = ['api_%s' % c for c in split_ids(store.lightdata_tn_carrier_ids)]
+            if carriers:
+                parts.append([('shipping_tn', 'in', carriers)])
+            for app in sorted(split_ids(store.lightdata_tn_app_ids)):
+                parts.append([('json_tn', 'ilike', "'app_id': '%s'" % app)])
+            if parts:
+                domains.append(Domain.AND([
+                    [('tn_store_id', '=', store.id), ('id_tn', '!=', False)], Domain.OR(parts)]))
+        if not domains:
+            return []
+        orders = self.sudo().with_context(active_test=False).search(Domain.OR(domains))
+        return orders.filtered(lambda o: o._lightdata_is_shipping()).ids
 
     # ------------------------------------------------------------------
     # Envío en LightData

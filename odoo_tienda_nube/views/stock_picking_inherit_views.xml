@@ -45,6 +45,7 @@
                 <field name="tn_store_id" optional="hide"/>
                 <field name="tn_delivery_type" optional="show" widget="badge"
                        decoration-info="tn_delivery_type == 'ship'" decoration-warning="tn_delivery_type == 'pickup'"/>
+                <field name="tn_delivery_info" optional="show" string="Envío TN"/>
             </field>
         </field>
     </record>
@@ -64,6 +65,11 @@
                 <filter name="filter_tn_cancelled" string="TN: Cancelada en Tienda Nube" domain="[('tn_cancelled_in_tn', '=', True)]"/>
                 <filter name="filter_tn_pickup" string="TN: Retiro en local" domain="[('tn_delivery_type', '=', 'pickup')]"/>
                 <filter name="groupby_tn_delivery_type" string="Entrega TN" context="{'group_by': 'tn_delivery_type'}"/>
+                <filter name="groupby_tn_delivery_info" string="Opción de envío TN" context="{'group_by': 'tn_delivery_info'}"/>
+                <separator/>
+                <filter string="TN: Andreani" name="filter_tn_andreani"
+                        domain="['|', ('sale_id.shipping_option_code_tn', 'ilike', 'andreani'), ('sale_id.shipping_option_tn', 'ilike', 'andreani')]"/>
+                <separator/>
             </xpath>
         </field>
     </record>

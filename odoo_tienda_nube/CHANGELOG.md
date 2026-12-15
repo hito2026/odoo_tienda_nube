@@ -1,5 +1,9 @@
 # Changelog — Tienda Nube ⇆ Odoo Connector
 
+## [19.0.0.10.0] - 2026-12-15
+### Added
+- Transferencias: filtro "TN: Andreani" (opción de envío de Tienda Nube con Andreani), agrupar por "Opción de envío TN" y columna "Envío TN" en la lista. El módulo de LightData suma "TN: Turbo / LightData".
+
 ## [19.0.0.9.0] - 2026-12-15
 ### Added
 - "Desplazamiento vertical (mm)" para etiquetas ZPL (Tienda → Envíos → Impresión): la etiqueta sale centrada en el papel y este valor la baja (positivo) o la sube (negativo) sin salirse del papel. También se aplica a las etiquetas de LightData (convertidas o ZPL nativo, en ese caso solo hacia abajo).
