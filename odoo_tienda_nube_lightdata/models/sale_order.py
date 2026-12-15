@@ -4,6 +4,7 @@ import traceback
 
 from odoo import _, api, fields, models
 from odoo.exceptions import UserError
+from odoo.osv import expression
 from odoo.tools import pdf
 
 from odoo.addons.odoo_tienda_nube.tools import label_zpl
@@ -49,6 +50,26 @@ class SaleOrder(models.Model):
                 if str(carrier.get('app_id') or '') in apps:
                     return True
         return False
+
+    @api.model
+    def _lightdata_shipping_order_ids(self):
+        """IDs de las órdenes que van por LightData, según la configuración de cada compañía.
+        Preselecciona por SQL (transporte o app en el JSON de la orden) y confirma en Python."""
+        domains = []
+        for company in self.env['res.company'].sudo().search([('lightdata_enabled', '=', True)]):
+            parts = []
+            carriers = ['api_%s' % c for c in split_ids(company.lightdata_tn_carrier_ids)]
+            if carriers:
+                parts.append([('shipping_tn', 'in', carriers)])
+            for app in sorted(split_ids(company.lightdata_tn_app_ids)):
+                parts.append([('json_tn', 'ilike', "'app_id': '%s'" % app)])
+            if parts:
+                domains.append(expression.AND([
+                    [('company_id', '=', company.id), ('id_tn', '!=', False)], expression.OR(parts)]))
+        if not domains:
+            return []
+        orders = self.sudo().with_context(active_test=False).search(expression.OR(domains))
+        return orders.filtered(lambda o: o._lightdata_is_shipping()).ids
 
     # ------------------------------------------------------------------
     # Envío en LightData

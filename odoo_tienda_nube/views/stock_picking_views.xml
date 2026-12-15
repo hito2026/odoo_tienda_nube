@@ -8,6 +8,7 @@
             <xpath expr="//filter[@name='status']" position="after">
                 <filter string="Origen Tienda Nube" name="groupby_tn_order" context="{'group_by': 'tn_order'}"/>
                 <filter string="Entrega TN" name="groupby_tn_delivery_type" context="{'group_by': 'tn_delivery_type'}"/>
+                <filter string="Opción de envío TN" name="groupby_tn_delivery_info" context="{'group_by': 'tn_delivery_info'}"/>
             </xpath>
             <xpath expr="//field[@name='origin']" position="after">
                 <field name="tn_order_number"/>
@@ -18,6 +19,9 @@
                 <filter string="TN: Envío" name="filter_tn_ship" domain="[('tn_delivery_type', '=', 'ship')]"/>
                 <filter string="TN: Retiro en local" name="filter_tn_pickup" domain="[('tn_delivery_type', '=', 'pickup')]"/>
                 <filter string="TN: Cancelada en Tienda Nube" name="filter_tn_cancelled" domain="[('tn_cancelled_in_tn', '=', True)]"/>
+                <separator/>
+                <filter string="TN: Andreani" name="filter_tn_andreani"
+                        domain="['|', ('sale_id.shipping_option_code_tn', 'ilike', 'andreani'), ('sale_id.shipping_option_tn', 'ilike', 'andreani')]"/>
                 <separator/>
             </xpath>
         </field>
@@ -33,6 +37,7 @@
                 <field name="tn_order_number" optional="show"/>
                 <field name="tn_delivery_type" optional="show" widget="badge"
                        decoration-info="tn_delivery_type == 'ship'" decoration-warning="tn_delivery_type == 'pickup'"/>
+                <field name="tn_delivery_info" optional="show" string="Envío TN"/>
             </xpath>
         </field>
     </record>

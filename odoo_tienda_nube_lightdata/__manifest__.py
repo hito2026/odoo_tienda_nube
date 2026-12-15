@@ -3,7 +3,7 @@
     "summary": "Baja de LightData la etiqueta de los envíos de Tienda Nube hechos con logísticas "
                "que usan LightData (Turbo / flex), que Tienda Nube no puede generar",
     "category": "Inventory",
-    "version": "17.0.1.1.0",
+    "version": "17.0.1.2.0",
     "author": "Hitofusion",
     "website": "https://www.hitofusion.com",
     "license": "LGPL-3",
@@ -13,6 +13,7 @@
     "data": [
         "views/res_company_views.xml",
         "views/sale_order_views.xml",
+        "views/stock_picking_views.xml",
     ],
     "installable": True,
 }

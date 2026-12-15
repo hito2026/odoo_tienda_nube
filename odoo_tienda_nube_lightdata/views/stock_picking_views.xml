@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<odoo>
+    <record id="view_picking_search_tn_lightdata" model="ir.ui.view">
+        <field name="name">stock.picking.search.tn.lightdata</field>
+        <field name="model">stock.picking</field>
+        <field name="inherit_id" ref="odoo_tienda_nube.view_picking_search_tn"/>
+        <field name="arch" type="xml">
+            <filter name="filter_tn_andreani" position="after">
+                <filter string="TN: Turbo / LightData" name="filter_tn_lightdata" domain="[('lightdata_shipping', '=', True)]"/>
+            </filter>
+        </field>
+    </record>
+</odoo>
