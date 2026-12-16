@@ -1,5 +1,9 @@
 # Changelog — Tienda Nube ⇆ Odoo Connector
 
+## [17.0.6.15.0] - 2026-12-16
+### Added
+- "Inicio de etiqueta (mm)" para papel troquelado: las etiquetas ZPL de Tienda Nube (Envío Nube / Andreani) arrancan a esa distancia del borde de arriba en vez de salir centradas, y se achican si no entran. No afecta a las de LightData. En 0 sigue como antes.
+
 ## [17.0.6.14.0] - 2026-12-15
 ### Added
 - Transferencias: filtro "TN: Andreani" (opción de envío de Tienda Nube con Andreani), agrupar por "Opción de envío TN" y columna "Envío TN" en la lista. El módulo de LightData suma "TN: Turbo / LightData".
