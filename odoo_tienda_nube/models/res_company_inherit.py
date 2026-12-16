@@ -60,6 +60,11 @@ class TiendaNubeResCompanyInherit(models.Model):
         'Desplazamiento vertical (mm)', default=0,
         help="La etiqueta ZPL sale centrada en el papel. Positivo la baja, negativo la sube (en mm). "
              "Nunca se sale del papel: si no hay lugar queda pegada al borde.")
+    tn_label_zpl_start_mm = fields.Integer(
+        'Inicio de etiqueta (mm)', default=0,
+        help="Para papel troquelado: distancia en mm desde el borde de arriba hasta el troquel. Las etiquetas ZPL "
+             "de Tienda Nube (p. ej. Envío Nube / Andreani) arrancan ahí en vez de salir centradas, y no usan el "
+             "desplazamiento vertical. Si no entran en lo que queda de papel se achican. 0: centradas.")
     tn_config_confirmation_sale = fields.Boolean('Confirmar venta', help="Si esta activo se confirma la venta al crear la orden de venta, sino se deja en estado borrador")
     tn_config_stock_realtime = fields.Boolean('Stock en tiempo real', help="Si esta activo se actualiza el stock en tiempo real, sino se actualiza cada 30 minutos")
     tn_pricelist_id = fields.Many2one('product.pricelist', string='Lista de Precios Tienda Nube', help="Lista de precios que se usara para los productos de Tienda Nube")
@@ -82,6 +87,16 @@ class TiendaNubeResCompanyInherit(models.Model):
     update_product_tn_cost = fields.Boolean('Actualizar Costo', default=True, help="Si esta activo se actualiza el costo del producto en Tienda Nube")
     update_product_tn_description = fields.Boolean('Actualizar Descripcion', default=True, help="Si esta activo se actualiza la descripcion del producto en Tienda Nube") 
     update_product_tn_published = fields.Boolean('Actualizar Publicacion', default=True, help="Si esta activo se actualiza la publicacion del producto en Tienda Nube")
+
+    @api.constrains('tn_label_zpl_start_mm', 'tn_label_zpl_height_mm')
+    def _check_tn_label_zpl_start_mm(self):
+        for record in self:
+            height = record.tn_label_zpl_height_mm or 150
+            if record.tn_label_zpl_start_mm < 0 or (
+                    record.tn_label_zpl_start_mm and height - record.tn_label_zpl_start_mm < 50):
+                raise ValidationError(_(
+                    'El inicio de etiqueta (%s mm) tiene que ser 0 o más y dejar al menos 50 mm de papel '
+                    '(alto configurado: %s mm).') % (record.tn_label_zpl_start_mm, height))
 
     @api.constrains('tiendanube_access_token', 'tiendanube_id', 'tn_pricelist_id')
     def _check_tn_pricelist_id_required(self):

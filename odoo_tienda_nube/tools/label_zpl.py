@@ -135,7 +135,7 @@ def _dots_per_mm(dpi):
     return DOTS_PER_MM.get(int(dpi), int(dpi) / 25.4)
 
 
-def _fit_pages(content, dpi, width_dots, height_dots):
+def _fit_pages(content, dpi, width_dots, height_dots, landscape):
     """Imágenes en gris de cada página, recortadas al contenido y del tamaño justo para la etiqueta.
 
     Se rasteriza a la resolución de la impresora; si el contenido no entra, se vuelve a
@@ -150,7 +150,7 @@ def _fit_pages(content, dpi, width_dots, height_dots):
         if not box:
             continue
         crop = image.crop(box)
-        rotate = (crop.width > crop.height) != (width_dots > height_dots) and crop.width != crop.height
+        rotate = (crop.width > crop.height) != landscape and crop.width != crop.height
         w, h = (crop.height, crop.width) if rotate else (crop.width, crop.height)
         factor = min(width_dots / w, height_dots / h, 1.0)
         if factor < 0.999:
@@ -158,7 +158,7 @@ def _fit_pages(content, dpi, width_dots, height_dots):
             small = _render(content, base_scale * factor)[index]
             small_box = _content_box(small, margin)
             crop = small.crop(small_box) if small_box else small
-            if (crop.width > crop.height) != (width_dots > height_dots) and crop.width != crop.height:
+            if (crop.width > crop.height) != landscape and crop.width != crop.height:
                 rotate = True
         if rotate:
             crop = crop.rotate(90, expand=True)
@@ -221,20 +221,24 @@ def image_to_gfa(image):
     return '^GFA,%d,%d,%d,%s' % (total, total, bytes_per_row, ''.join(rows))
 
 
-def pdf_to_zpl(content, dpi=203, width_mm=100, height_mm=150, offset_mm=0):
+def pdf_to_zpl(content, dpi=203, width_mm=100, height_mm=150, offset_mm=0, start_mm=0):
     """ZPL (texto) con una etiqueta por página del PDF.
 
     La etiqueta va centrada; offset_mm la corre hacia abajo (positivo) o hacia arriba (negativo)
-    sin salirse del papel."""
+    sin salirse del papel. Con start_mm (papel troquelado) no se centra: arranca a esa distancia del
+    borde de arriba y, si no entra en lo que queda de papel, se achica."""
     dpmm = _dots_per_mm(dpi)
     width_dots = int(round(width_mm * dpmm))
     height_dots = int(round(height_mm * dpmm))
     offset_dots = int(round((offset_mm or 0) * dpmm))
+    start_dots = max(int(round((start_mm or 0) * dpmm)), 0)
+    if start_dots >= height_dots:
+        raise ZplError('El inicio de la etiqueta queda fuera del papel.')
     labels = []
-    for image in _fit_pages(content, dpi, width_dots, height_dots):
+    for image in _fit_pages(content, dpi, width_dots, height_dots - start_dots, width_dots > height_dots):
         x = max((width_dots - image.width) // 2, 0)
         room = max(height_dots - image.height, 0)
-        y = min(max(room // 2 + offset_dots, 0), room)
+        y = start_dots or min(max(room // 2 + offset_dots, 0), room)
         labels.append('^XA^PW%d^LL%d^LH0,0^FO%d,%d%s^FS^XZ' % (
             width_dots, height_dots, x, y, image_to_gfa(image)))
     return '\n'.join(labels) + '\n'
