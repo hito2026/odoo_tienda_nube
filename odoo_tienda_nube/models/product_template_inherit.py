@@ -39,6 +39,76 @@ class TiendaNubeProductTemplateInherit(models.Model):
     ], string='Sexo', help="Sexo en Tienda Nube", default='unisex', compute='_compute_sexo_tn', inverse='_set_sexo_tn')
     contemplar_imagen_variantes_tn = fields.Boolean('Contemplar imagen de variantes en Tienda Nube', help="Indica si se debe contemplar la imagen de las variantes al crear el producto o actualizar imagenes en Tienda Nube", default=True)
     product_template_image_tn_ids = fields.One2many('product.image.tn', 'product_tmpl_tn_id', 'Imagenes de Tienda Nube', help="Imagenes del producto en Tienda Nube", copy=True)
+    tn_grouped = fields.Boolean(
+        'Agrupado en Tienda Nube', compute='_compute_tn_grouped', search='_search_tn_grouped',
+        help="Este producto comparte el producto de Tienda Nube con otros productos de Odoo: en Tienda Nube son "
+             "variantes de un mismo producto principal. Se sincronizan el stock y el precio de sus variantes; el "
+             "nombre, la descripción, las categorías, las imágenes y la publicación se manejan en Tienda Nube.")
+
+    # ------------------------------------------------------------------
+    # Productos agrupados: varios productos Odoo vinculados al mismo producto de TN
+    @api.model
+    def _tn_grouped_ids_tn(self, ids_tn=None):
+        """IDs de producto TN vinculados a más de un producto Odoo activo."""
+        self.flush_model(['id_tn', 'active'])
+        query = "SELECT id_tn FROM product_template WHERE active AND id_tn IS NOT NULL AND id_tn != ''"
+        params = []
+        if ids_tn is not None:
+            ids_tn = tuple(i for i in ids_tn if i)
+            if not ids_tn:
+                return set()
+            query += " AND id_tn IN %s"
+            params.append(ids_tn)
+        self.env.cr.execute(query + " GROUP BY id_tn HAVING COUNT(*) > 1", params)
+        return {row[0] for row in self.env.cr.fetchall()}
+
+    @api.depends('id_tn')
+    def _compute_tn_grouped(self):
+        grouped = self._tn_grouped_ids_tn(self.mapped('id_tn'))
+        for template in self:
+            template.tn_grouped = bool(template.id_tn) and template.id_tn in grouped
+
+    def _search_tn_grouped(self, operator, value):
+        if operator not in ('=', '!='):
+            raise NotImplementedError(_('Operación no soportada'))
+        positive = (operator == '=') == bool(value)
+        return [('id_tn', 'in' if positive else 'not in', list(self._tn_grouped_ids_tn()))]
+
+    @api.model
+    def _tn_variant_vals_from_tn(self, variant):
+        """Datos de una variante de TN que se copian a la variante Odoo en productos agrupados.
+        No incluye el precio (en Odoo es por producto y manda la lista de precios de TN) ni imágenes."""
+        def num(value):
+            try:
+                return float(value or 0)
+            except (TypeError, ValueError):
+                return 0.0
+        vals = {
+            'precio_promocional_tn': num(variant.get('promotional_price')),
+            'alto_tn': num(variant.get('height')),
+            'ancho_tn': num(variant.get('width')),
+            'profundidad_tn': num(variant.get('depth')),
+            'peso_tn': num(variant.get('weight')),
+            'mpn_tn': variant.get('mpn'),
+            'rango_edad_tn': variant.get('age_group'),
+            'sexo_tn': variant.get('gender'),
+        }
+        return vals
+
+    def _tn_update_grouped_from_tn(self, product):
+        """TN → Odoo para un producto de TN agrupado: solo actualiza las variantes Odoo ya vinculadas
+        (por ID de variante). No toca nombre, descripción, categorías, atributos ni imágenes, ni crea variantes."""
+        templates = self.with_context(active_test=False).search([('id_tn', '=', str(product['id']))])
+        variants = templates.product_variant_ids.filtered('product_id_tn')
+        by_tn_id = {v.product_id_tn: v for v in variants}
+        updated = self.env['product.product']
+        for variant in product.get('variants') or []:
+            odoo_variant = by_tn_id.get(str(variant['id']))
+            if not odoo_variant:
+                continue
+            odoo_variant.sudo().write(self._tn_variant_vals_from_tn(variant))
+            updated |= odoo_variant
+        return updated
     # stock_ilimitado_tn
     @api.depends('product_variant_ids.stock_ilimitado_tn')
     def _compute_stock_ilimitado_tn(self):
@@ -255,6 +325,10 @@ class TiendaNubeProductTemplateInherit(models.Model):
     def update_product_image_tn(self):
         for product in self:
             if product.id_tn:
+                if product.tn_grouped:
+                    raise ValidationError(_(
+                        "%s está agrupado en Tienda Nube con otros productos de Odoo: las imágenes se manejan "
+                        "en Tienda Nube.") % product.display_name)
                 # NOTE: Utilizamos la compañia que tiene seleccionada el usuario actual o en caso contrario la compañia predeterminada de ese usuario
                 company = self.env.company if self.env.company else self.env.user.company_id
                 company.update_product_images_tn(product)
@@ -330,6 +404,11 @@ class TiendaNubeProductTemplateInherit(models.Model):
         response = requests.get(url, headers=headers)
         if response.status_code == 200:
             product = response.json()
+
+            if self.tn_grouped:
+                # Varios productos Odoo comparten este producto de TN: solo se actualizan sus variantes
+                self._tn_update_grouped_from_tn(product)
+                return
 
             categoria_tn_ids = []
             for category in product['categories']:
