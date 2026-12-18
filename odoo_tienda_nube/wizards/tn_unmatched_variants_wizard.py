@@ -1,4 +1,4 @@
-from collections import defaultdict
+from collections import Counter, defaultdict
 
 from odoo import _, api, fields, models
 from odoo.exceptions import UserError, ValidationError
@@ -8,6 +8,8 @@ UNMATCHED_REASONS = [
     ('no_code', 'Sin SKU ni código de barras en TN'),
     ('not_found', 'SKU/código no existe en Odoo'),
     ('duplicated', 'SKU/código repetido en Odoo'),
+    ('tn_duplicated', 'SKU repetido en TN (en otra variante)'),
+    ('tmpl_other', 'El producto Odoo ya está vinculado a otro producto TN'),
     ('linked_other', 'La variante Odoo ya está vinculada a otra variante TN'),
     ('odoo_orphan', 'Vinculada en Odoo a una variante que ya no existe en TN'),
 ]
@@ -31,15 +33,25 @@ class TnUnmatchedVariantsWizard(models.TransientModel):
         name = (product.get('name') or {}).get('es') or ''
         return "%s (%s)" % (name, ", ".join(values)) if values else name
 
+    @api.model
+    def _tn_code_key(self, code):
+        """Clave para comparar SKU/códigos: sin espacios en los extremos y sin distinguir mayúsculas."""
+        return (code or '').strip().lower()
+
     def _tn_odoo_code_index(self, field_name, codes):
-        """{codigo: variantes Odoo} para los SKU/códigos de barras de TN, en una sola búsqueda."""
+        """{clave de código: variantes Odoo} para los SKU/códigos de barras de TN, en una sola consulta.
+        Compara sin distinguir mayúsculas ni espacios en los extremos (p. ej. 'k72-A-1' = 'K72-A-1 ')."""
         index = defaultdict(lambda: self.env['product.product'])
-        codes = [c for c in codes if c]
-        if not codes:
+        keys = tuple({self._tn_code_key(c) for c in codes} - {''})
+        if not keys or field_name not in ('default_code', 'barcode'):
             return index
+        self.env['product.product'].flush_model([field_name])
+        self.env.cr.execute(
+            'SELECT id, lower(trim(%s)) FROM product_product WHERE lower(trim(%s)) IN %%s' % (field_name, field_name),
+            (keys,))
         Product = self.env['product.product'].with_context(active_test=False)
-        for product in Product.search([(field_name, 'in', codes)]):
-            index[product[field_name]] |= product
+        for product_id, key in self.env.cr.fetchall():
+            index[key] |= Product.browse(product_id)
         return index
 
     def action_analyze(self):
@@ -59,6 +71,9 @@ class TnUnmatchedVariantsWizard(models.TransientModel):
         sku_index = self._tn_odoo_code_index('default_code', [v.get('sku') for _p, v in variants])
         barcode_index = self._tn_odoo_code_index('barcode', [v.get('barcode') for _p, v in variants])
 
+        # SKU que TN tiene en más de una variante: no se puede saber a cuál corresponde la variante Odoo
+        tn_sku_count = Counter(self._tn_code_key(v.get('sku')) for _p, v in variants)
+
         seen_tn_ids = set()
         lines = []
         matched = 0
@@ -76,16 +91,23 @@ class TnUnmatchedVariantsWizard(models.TransientModel):
                 continue
 
             sku, barcode = variant.get('sku') or '', variant.get('barcode') or ''
-            candidates = (sku and sku_index.get(sku)) or (barcode and barcode_index.get(barcode)) or Product
-            if not sku and not barcode:
+            sku_key, barcode_key = self._tn_code_key(sku), self._tn_code_key(barcode)
+            candidates = (sku_key and sku_index.get(sku_key)) or (barcode_key and barcode_index.get(barcode_key)) or Product
+            if not sku_key and not barcode_key:
                 reason = 'no_code'
+            elif sku_key and tn_sku_count[sku_key] > 1:
+                reason = 'tn_duplicated'
             elif not candidates:
                 reason = 'not_found'
             elif len(candidates) > 1:
                 reason = 'duplicated'
             elif candidates.product_id_tn:
                 reason = 'linked_other'
+            elif candidates.product_tmpl_id.id_tn and candidates.product_tmpl_id.id_tn != product_tn_id:
+                reason = 'tmpl_other'
             else:
+                # Si el producto TN agrupa variantes de varios productos Odoo, cada producto Odoo queda
+                # vinculado al mismo producto TN ("Agrupado en Tienda Nube")
                 reason = 'matchable'
             lines.append((0, 0, {
                 'origin': 'tn',

@@ -1,5 +1,12 @@
 # Changelog — Tienda Nube ⇆ Odoo Connector
 
+## [17.0.6.16.0] - 2026-12-18
+### Added
+- Productos agrupados: un producto de Tienda Nube puede agrupar como variantes a varios productos de Odoo (p. ej. tres modelos de cesto con sus colores). Cada producto de Odoo queda vinculado al mismo producto de TN y se marca "Agrupado en Tienda Nube". Se sincronizan stock y precio de sus variantes (en un solo envío por producto de TN); nombre, descripción, categorías, imágenes y publicación se manejan en TN y no se pisan. Desde TN solo se actualizan las variantes vinculadas (no se crean variantes ni se cambia el producto).
+- Filtros de productos: "Vinculados a Tienda Nube", "Sin vincular a Tienda Nube" y "Agrupados en Tienda Nube".
+### Changed
+- Variantes sin match TN ↔ Odoo: el SKU/código se compara sin distinguir mayúsculas ni espacios en los extremos. Nuevos motivos: "SKU repetido en TN" (no se vincula para no elegir mal la variante) y "El producto Odoo ya está vinculado a otro producto TN". Vincula también productos agrupados.
+
 ## [17.0.6.15.0] - 2026-12-16
 ### Added
 - "Inicio de etiqueta (mm)" para papel troquelado: las etiquetas ZPL de Tienda Nube (Envío Nube / Andreani) arrancan a esa distancia del borde de arriba en vez de salir centradas, y se achican si no entran. No afecta a las de LightData. En 0 sigue como antes.

@@ -207,7 +207,8 @@ class TiendaNubeResCompanyInherit(models.Model):
     def update_product_images_tn(self, products):
         headers = self.get_headers_tn()
         for product in products:
-            if not product.id_tn:
+            # Los agrupados comparten producto (e imágenes) en TN con otros productos Odoo: no se tocan
+            if not product.id_tn or product.tn_grouped:
                 continue
             url = "https://api.tiendanube.com/v1/%s/products/%s" % (self.tiendanube_id, product.id_tn)
             response_product = requests.get(url, headers=headers)
@@ -357,6 +358,10 @@ class TiendaNubeResCompanyInherit(models.Model):
         for product in products:
             #Verificamos si existe el product_template
             product_template_odoo = self.env['product.template'].search([('id_tn', '=', product['id'])])
+            if len(product_template_odoo) > 1:
+                # Producto de TN agrupado (varios productos Odoo): solo se actualizan las variantes vinculadas
+                product_template_odoo[:1]._tn_update_grouped_from_tn(product)
+                continue
 
             categoria_tn_ids = []
             for category in product['categories']:
@@ -549,6 +554,9 @@ class TiendaNubeResCompanyInherit(models.Model):
             raise ValidationError('No hay almacenes sincronizados con Tienda Nube, por favor configure al menos un almacén con la ubicación de Tienda Nube')
         headers = self.get_headers_tn()
         for product in products:
+            # Agrupado: el producto de TN es compartido con otros productos Odoo, así que nombre, descripción,
+            # categorías, publicación y envío gratis se manejan en TN; solo se mandan los datos de sus variantes
+            grouped = product.tn_grouped
             categorias = []
             for category in product.categoria_tn_ids:
                 categorias.append(category.tn_id)
@@ -563,8 +571,8 @@ class TiendaNubeResCompanyInherit(models.Model):
             # Eliminar claves con valor None segun confirguracion de la empresa
             data = {k: v for k, v in data.items() if v is not None}
 
-            response = requests.put(url, headers=headers, json=data)
-            if response.status_code != 200:
+            response = requests.put(url, headers=headers, json=data) if not grouped else None
+            if response is not None and response.status_code != 200:
                 raise ValidationError('Error al actualizar producto %s%s en Tienda Nube: %s' % (product.id, product.name, response.text))
             for variant in product.product_variant_ids.filtered(lambda x: x.product_id_tn != False):
                 url = "https://api.tiendanube.com/v1/%s/products/%s/variants/%s" % (self.tiendanube_id, product.id_tn, variant.product_id_tn)
@@ -584,9 +592,9 @@ class TiendaNubeResCompanyInherit(models.Model):
                     "age_group": variant.rango_edad_tn if variant.rango_edad_tn and self.update_product_tn_age_group else None,
                     "gender": variant.sexo_tn if variant.sexo_tn and self.update_product_tn_gender else None,
                     "cost": variant.standard_price if variant.standard_price > 0 and self.update_product_tn_cost else None,
-                    "description": variant.product_tmpl_id.description_sale if self.update_product_tn_description else None,
-                    "published": variant.product_tmpl_id.mostrar_en_tienda_tn if self.update_product_tn_published else None,
-                    "free_shipping": variant.product_tmpl_id.envio_gratis_tn if self.update_product_tn_free_shipping else None,
+                    "description": variant.product_tmpl_id.description_sale if self.update_product_tn_description and not grouped else None,
+                    "published": variant.product_tmpl_id.mostrar_en_tienda_tn if self.update_product_tn_published and not grouped else None,
+                    "free_shipping": variant.product_tmpl_id.envio_gratis_tn if self.update_product_tn_free_shipping and not grouped else None,
                     "price": price_tn,
                     "stock": stock_variant,
                 }
@@ -625,6 +633,16 @@ class TiendaNubeResCompanyInherit(models.Model):
     def _tn_get_variant_promotional_price(self, variant):
         """Precio promocional para TN: None (null en el JSON) cuando no hay promo, para que TN la quite."""
         return variant.precio_promocional_tn or None
+
+    @api.model
+    def _tn_merge_products_payload(self, data_products):
+        """Une en una sola entrada los productos con el mismo ID de TN (productos Odoo agrupados en un
+        mismo producto de TN), para no mandar el mismo producto dos veces en un PATCH."""
+        merged = {}
+        for item in data_products:
+            entry = merged.setdefault(item['id'], {'id': item['id'], 'variants': []})
+            entry['variants'].extend(item['variants'])
+        return list(merged.values())
 
     # Dividir en lotes de hasta 40 variantes
     def _split_batches(self, products, max_variants):
@@ -707,7 +725,7 @@ class TiendaNubeResCompanyInherit(models.Model):
                 })
 
         # Dividir en lotes de hasta 40 variantes
-        batches = self._split_batches(data_products, 40)
+        batches = self._split_batches(self._tn_merge_products_payload(data_products), 40)
 
         for batch in batches:
             response = requests.patch(url, headers=headers, json=batch)
@@ -809,7 +827,7 @@ class TiendaNubeResCompanyInherit(models.Model):
 
         if not data_products:
             return
-        batches = self._split_batches(data_products, 40)
+        batches = self._split_batches(self._tn_merge_products_payload(data_products), 40)
         
         for batch in batches:
             response = requests.patch(url, headers=headers, json=batch)

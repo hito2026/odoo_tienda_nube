@@ -8,7 +8,9 @@
                 <p class="text-muted">
                     Trae todas las variantes de Tienda Nube y lista las que no tienen una variante de Odoo vinculada,
                     con el motivo (sin SKU, SKU inexistente o repetido en Odoo, etc.). También lista las variantes de
-                    Odoo vinculadas a un ID que ya no existe en Tienda Nube.
+                    Odoo vinculadas a un ID que ya no existe en Tienda Nube. El SKU se compara sin distinguir mayúsculas.
+                    Si un producto de Tienda Nube agrupa variantes de varios productos de Odoo, todos quedan vinculados
+                    a ese producto ("Agrupado en Tienda Nube").
                 </p>
                 <group>
                     <group>

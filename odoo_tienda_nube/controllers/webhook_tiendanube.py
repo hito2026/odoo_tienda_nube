@@ -107,10 +107,11 @@ class TiendaNubeWebHook(http.Controller):
                     #PRODUCTOS
                     #product/deleted
                     elif webhook.event == 'product/deleted':
-                        product = request.env['product.template'].sudo().search([
+                        # Puede haber varios productos Odoo agrupados en el mismo producto de TN
+                        products = request.env['product.template'].sudo().search([
                             ('id_tn','=',data['id'])
-                            ],limit=1)
-                        if product:
+                            ])
+                        for product in products:
                             product.sudo().write({
                                 'active': False,
                                 'name': product.name + ' #Producto eliminado desde Tienda Nube',
