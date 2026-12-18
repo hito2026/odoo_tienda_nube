@@ -1,3 +1,6 @@
+import ast
+import json
+
 from odoo import _, api, fields, models
 from odoo.exceptions import UserError
 
@@ -30,22 +33,49 @@ class StockPicking(models.Model):
         for picking in self:
             picking.tn_order = bool(picking.sale_id.id_tn)
 
-    @api.depends('sale_id.id_tn', 'sale_id.shipping_pickup_type_tn', 'sale_id.shipping_option_tn',
-                 'sale_id.shipping_store_branch_name_tn')
+    @api.depends('sale_id.id_tn', 'sale_id.shipping_tn', 'sale_id.shipping_pickup_type_tn',
+                 'sale_id.shipping_option_tn', 'sale_id.shipping_store_branch_name_tn',
+                 'sale_id.shipping_pickup_details_tn')
     def _compute_tn_delivery_type(self):
         for picking in self:
             order = picking.sale_id
             delivery_type, info = False, False
             if order.id_tn:
                 pickup_type = (order.shipping_pickup_type_tn or '').strip().lower()
-                if pickup_type == 'pickup' or (not pickup_type and order.shipping_store_branch_name_tn):
+                # TN marca 'pickup' también cuando el cliente retira en un punto del transportista
+                # (p. ej. Envío Nube - Andreani a sucursal): ese pedido lleva transportista
+                # (shipping 'api_...') y etiqueta. Retiro en el local es solo sin transportista.
+                carrier_point = pickup_type == 'pickup' and picking._tn_is_carrier_shipping(order)
+                if not carrier_point and (
+                        pickup_type == 'pickup' or (not pickup_type and order.shipping_store_branch_name_tn)):
                     delivery_type = 'pickup'
                     info = order.shipping_store_branch_name_tn or order.shipping_option_tn
+                elif carrier_point:
+                    delivery_type = 'ship'
+                    info = picking._tn_pickup_point_name(order) or order.shipping_option_tn
                 elif pickup_type == 'ship' or order.shipping_option_tn:
                     delivery_type = 'ship'
                     info = order.shipping_option_tn
             picking.tn_delivery_type = delivery_type
             picking.tn_delivery_info = info
+
+    @api.model
+    def _tn_is_carrier_shipping(self, order):
+        return (order.shipping_tn or '').startswith('api_')
+
+    @api.model
+    def _tn_pickup_point_name(self, order):
+        details = order.shipping_pickup_details_tn
+        if not details:
+            return False
+        try:
+            data = ast.literal_eval(details)
+        except (ValueError, SyntaxError):
+            try:
+                data = json.loads(details)
+            except ValueError:
+                return False
+        return isinstance(data, dict) and data.get('name') or False
 
     def _action_done(self):
         res = super()._action_done()
