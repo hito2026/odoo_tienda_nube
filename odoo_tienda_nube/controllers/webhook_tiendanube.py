@@ -115,8 +115,10 @@ class TiendaNubeWebHook(http.Controller):
                     #PRODUCTOS
                     #product/deleted
                     elif webhook.event == 'product/deleted':
-                        product = store._tn_find_template(data['id'])
-                        if product:
+                        # Puede haber varios productos Odoo agrupados en el mismo producto de TN
+                        bindings = request.env['tn.product.binding'].sudo().with_context(active_test=False).search([
+                            ('store_id', '=', store.id), ('id_tn', '=', str(data['id']))])
+                        for product in bindings.product_tmpl_id:
                             # Se borra solo el vinculo con esta tienda. El producto se archiva
                             # recien cuando no queda publicado en ninguna otra tienda.
                             product._tn_binding(store).unlink()

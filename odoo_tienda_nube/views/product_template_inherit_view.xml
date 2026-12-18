@@ -42,10 +42,18 @@
                         <div class="text-muted small mb-1" invisible="tn_store_count &lt; 2">
                             Los botones de arriba actúan en todas las tiendas; los de cada fila, solo en esa tienda.
                         </div>
+                        <field name="tn_grouped" invisible="1"/>
+                        <div class="alert alert-info" role="status" invisible="not tn_grouped">
+                            Este producto está <b>agrupado en Tienda Nube</b> con otros productos de Odoo (en Tienda Nube
+                            son variantes del mismo producto principal). En las tiendas marcadas como "Agrupado" se
+                            sincronizan el stock y el precio de sus variantes; nombre, descripción, categorías, imágenes y
+                            publicación se manejan en Tienda Nube.
+                        </div>
                         <field name="tn_binding_ids" nolabel="1" context="{'default_product_tmpl_id': id}">
                             <list editable="bottom">
                                 <field name="store_id" options="{'no_create': True}" readonly="id_tn"/>
                                 <field name="id_tn"/>
+                                <field name="tn_grouped" optional="show"/>
                                 <field name="published"/>
                                 <field name="free_shipping"/>
                                 <field name="category_ids" widget="many2many_tags" options="{'no_create': True}"/>
@@ -60,7 +68,7 @@
                                 <button name="action_update_stock_tn" type="object" title="Actualizar stock en esta tienda" icon="fa-cubes"
                                         invisible="not id_tn"/>
                                 <button name="action_update_images_tn" type="object" title="Actualizar imágenes en esta tienda" icon="fa-picture-o"
-                                        invisible="not id_tn or not sync_images"/>
+                                        invisible="not id_tn or not sync_images or tn_grouped"/>
                                 <button name="action_unlink_tn" type="object" title="Desvincular de esta tienda" icon="fa-chain-broken"
                                         invisible="not id"
                                         confirm="Se borra el vínculo con esta tienda (el producto sigue en Tienda Nube, pero Odoo deja de sincronizarlo ahí). ¿Continuar?"/>
@@ -86,6 +94,20 @@
                     </page>
                 </xpath>
 
+            </field>
+        </record>
+
+        <record model="ir.ui.view" id="view_tn_product_template_search_inherit">
+            <field name="name">tn.product.template.search.inherit</field>
+            <field name="model">product.template</field>
+            <field name="inherit_id" ref="product.product_template_search_view"/>
+            <field name="arch" type="xml">
+                <filter name="filter_to_sell" position="before">
+                    <filter string="Vinculados a Tienda Nube" name="filter_tn_linked" domain="[('tn_binding_ids.id_tn', '!=', False)]"/>
+                    <filter string="Sin vincular a Tienda Nube" name="filter_tn_unlinked" domain="[('tn_binding_ids', 'not any', [('id_tn', '!=', False)])]"/>
+                    <filter string="Agrupados en Tienda Nube" name="filter_tn_grouped" domain="[('tn_grouped', '=', True)]"/>
+                    <separator/>
+                </filter>
             </field>
         </record>
     </data>

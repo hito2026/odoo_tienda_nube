@@ -16,8 +16,6 @@ class TnProductBinding(models.Model):
 
     _store_template_uniq = models.Constraint(
         'unique(store_id, product_tmpl_id)', 'El producto ya está vinculado a esta tienda.')
-    _store_id_tn_uniq = models.Constraint(
-        'unique(store_id, id_tn)', 'Ya hay otro producto de Odoo vinculado a ese ID de Tienda Nube en esta tienda.')
 
     store_id = fields.Many2one('tn.store', string='Tienda', required=True, ondelete='cascade', index=True)
     company_id = fields.Many2one(related='store_id.company_id', store=True)
@@ -33,6 +31,46 @@ class TnProductBinding(models.Model):
     variant_binding_ids = fields.One2many('tn.product.variant.binding', 'product_binding_id', string='Variantes')
 
     sync_images = fields.Boolean(related='store_id.update_product_tn_images', string='Sincroniza imágenes')
+    # Varios productos de Odoo pueden estar vinculados al mismo producto de la tienda: en Tienda Nube
+    # son variantes de un mismo producto principal (p. ej. tres modelos de cesto con sus colores).
+    tn_grouped = fields.Boolean(
+        'Agrupado', compute='_compute_tn_grouped', search='_search_tn_grouped',
+        help="El producto de Tienda Nube agrupa variantes de varios productos de Odoo. Se sincronizan el stock y "
+             "el precio de sus variantes; nombre, descripción, categorías, imágenes y publicación se manejan en "
+             "Tienda Nube.")
+
+    @api.model
+    def _tn_grouped_binding_ids(self, bindings=None):
+        """IDs de los vínculos cuyo producto de TN (en su tienda) tiene más de un producto Odoo activo."""
+        self.flush_model(['store_id', 'id_tn', 'product_tmpl_id'])
+        self.env['product.template'].flush_model(['active'])
+        query = """
+            SELECT b.id FROM tn_product_binding b
+              JOIN (SELECT b2.store_id, b2.id_tn FROM tn_product_binding b2
+                      JOIN product_template t ON t.id = b2.product_tmpl_id
+                     WHERE t.active AND b2.id_tn IS NOT NULL AND b2.id_tn != ''
+                     GROUP BY b2.store_id, b2.id_tn HAVING COUNT(*) > 1) g
+                ON g.store_id = b.store_id AND g.id_tn = b.id_tn"""
+        params = []
+        if bindings is not None:
+            if not bindings.ids:
+                return set()
+            query += " WHERE b.id IN %s"
+            params.append(tuple(bindings.ids))
+        self.env.cr.execute(query, params)
+        return {row[0] for row in self.env.cr.fetchall()}
+
+    @api.depends('id_tn', 'store_id')
+    def _compute_tn_grouped(self):
+        grouped = self._tn_grouped_binding_ids(self.filtered('id'))
+        for binding in self:
+            binding.tn_grouped = binding.id in grouped
+
+    def _search_tn_grouped(self, operator, value):
+        if operator not in ('=', '!='):
+            raise NotImplementedError(self.env._('Operación no soportada'))
+        positive = (operator == '=') == bool(value)
+        return [('id', 'in' if positive else 'not in', list(self._tn_grouped_binding_ids()))]
 
     def _tn_by_store(self):
         """(tienda, plantillas) de los vinculos ya publicados, agrupados por tienda."""

@@ -13,6 +13,11 @@ class TiendaNubeProductTemplateInherit(models.Model):
         'tn.product.binding', 'product_tmpl_id', string='Tiendas de Tienda Nube',
         help="Tiendas de Tienda Nube en las que está (o se va a crear) el producto, con la "
              "publicación, el envío gratis y las categorías de cada una.")
+    tn_grouped = fields.Boolean(
+        'Agrupado en Tienda Nube', compute='_compute_tn_grouped', search='_search_tn_grouped',
+        help="Este producto comparte el producto de Tienda Nube con otros productos de Odoo (en alguna tienda): "
+             "en Tienda Nube son variantes de un mismo producto principal. Ahí se sincronizan el stock y el precio "
+             "de sus variantes; nombre, descripción, categorías, imágenes y publicación se manejan en Tienda Nube.")
     tn_store_count = fields.Integer('Tiendas TN', compute='_compute_tn_store_count')
     #Campos de variables
     stock_ilimitado_tn = fields.Boolean('Stock Ilimitado en Tienda Nube', help="Stock Ilimitado en Tienda Nube", compute='_compute_stock_ilimitado_tn', inverse='_set_stock_ilimitado_tn')
@@ -256,6 +261,51 @@ class TiendaNubeProductTemplateInherit(models.Model):
         for template in self:
             template.tn_store_count = len(template.tn_binding_ids.filtered('id_tn'))
 
+    def _compute_tn_grouped(self):
+        for template in self:
+            template.tn_grouped = any(template.sudo().tn_binding_ids.mapped('tn_grouped'))
+
+    def _search_tn_grouped(self, operator, value):
+        if operator not in ('=', '!='):
+            raise NotImplementedError(_('Operación no soportada'))
+        positive = (operator == '=') == bool(value)
+        return [('tn_binding_ids', 'any' if positive else 'not any', [('tn_grouped', '=', True)])]
+
+    @api.model
+    def _tn_variant_vals_from_tn(self, variant):
+        """Datos de una variante de TN que se copian a la variante Odoo en productos agrupados.
+        No incluye el precio (en Odoo es por producto y manda la lista de precios de TN) ni imágenes."""
+        def num(value):
+            try:
+                return float(value or 0)
+            except (TypeError, ValueError):
+                return 0.0
+        return {
+            'precio_promocional_tn': num(variant.get('promotional_price')),
+            'alto_tn': num(variant.get('height')),
+            'ancho_tn': num(variant.get('width')),
+            'profundidad_tn': num(variant.get('depth')),
+            'peso_tn': num(variant.get('weight')),
+            'mpn_tn': variant.get('mpn'),
+            'rango_edad_tn': variant.get('age_group'),
+            'sexo_tn': variant.get('gender'),
+        }
+
+    @api.model
+    def _tn_update_grouped_from_tn(self, store, product):
+        """TN → Odoo para un producto de TN agrupado: solo actualiza las variantes Odoo ya vinculadas en esa
+        tienda (por ID de variante). No toca nombre, descripción, categorías, atributos ni imágenes, ni crea variantes."""
+        updated = self.env['product.product']
+        for variant in product.get('variants') or []:
+            odoo_variant = store._tn_find_variant(variant['id'])
+            if not odoo_variant:
+                continue
+            odoo_variant.sudo().write(self._tn_variant_vals_from_tn(variant))
+            promo = float(variant.get('promotional_price') or 0)
+            store._tn_bind_variant(odoo_variant, variant['id'], promo_sent=promo)
+            updated |= odoo_variant
+        return updated
+
     def _tn_binding(self, store):
         """Vinculo de la plantilla con la tienda (vacio si no esta vinculada)."""
         self.ensure_one()
@@ -282,7 +332,12 @@ class TiendaNubeProductTemplateInherit(models.Model):
 
     # Metodo de actualizacion de imagenes desde Odoo a TN
     def update_product_image_tn(self):
-        for binding in self.tn_binding_ids.filtered('id_tn'):
+        grouped = self.tn_binding_ids.filtered(lambda b: b.id_tn and b.tn_grouped)
+        if grouped and not (self.tn_binding_ids.filtered('id_tn') - grouped):
+            raise ValidationError(_(
+                "%s está agrupado en Tienda Nube con otros productos de Odoo: las imágenes se manejan en "
+                "Tienda Nube.") % ', '.join(grouped.product_tmpl_id.mapped('display_name')))
+        for binding in self.tn_binding_ids.filtered('id_tn') - grouped:
             binding.store_id.update_product_images_tn(binding.product_tmpl_id)
 
     # Metodo de actualizacion desde Odoo a TN
@@ -349,6 +404,11 @@ class TiendaNubeProductTemplateInherit(models.Model):
         response = requests.get(url, headers=headers)
         if response.status_code == 200:
             product = response.json()
+
+            if binding.tn_grouped:
+                # Varios productos Odoo comparten este producto de TN: solo se actualizan sus variantes
+                self._tn_update_grouped_from_tn(store, product)
+                return
 
             categoria_tn_ids = store._tn_find_categories([c['id'] for c in product['categories']]).ids
 

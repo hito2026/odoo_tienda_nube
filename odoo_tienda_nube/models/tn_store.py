@@ -359,7 +359,8 @@ class TnStore(models.Model):
         base_url = self.env['ir.config_parameter'].sudo().get_param('web.base.url')
         for product in products:
             binding = product._tn_binding(self)
-            if not binding.id_tn:
+            # Los agrupados comparten producto (e imágenes) en TN con otros productos Odoo: no se tocan
+            if not binding.id_tn or binding.tn_grouped:
                 continue
             product_url = self._tn_url("/products/%s" % binding.id_tn)
             response_product = requests.get(product_url, headers=headers)
@@ -429,6 +430,10 @@ class TnStore(models.Model):
         for product in products:
             #Verificamos si existe el product_template vinculado en esta tienda
             product_template_odoo = self._tn_find_template(product['id'])
+            if product_template_odoo and product_template_odoo._tn_binding(self).tn_grouped:
+                # Producto de TN agrupado (varios productos Odoo): solo se actualizan las variantes vinculadas
+                product_template_odoo._tn_update_grouped_from_tn(self, product)
+                continue
 
             categoria_tn_ids = self._tn_find_categories([c['id'] for c in product['categories']]).ids
 
@@ -680,6 +685,9 @@ class TnStore(models.Model):
             binding = product._tn_binding(self)
             if not binding.id_tn:
                 continue
+            # Agrupado: el producto de TN es compartido con otros productos Odoo, así que nombre, descripción,
+            # categorías, publicación y envío gratis se manejan en TN; solo se mandan los datos de sus variantes
+            grouped = binding.tn_grouped
             url = self._tn_url("/products/%s" % binding.id_tn)
             data = {
                 "categories" : binding.category_ids.mapped('tn_id') if self.update_product_tn_categories else None,
@@ -691,8 +699,8 @@ class TnStore(models.Model):
             # Eliminar claves con valor None segun confirguracion de la tienda
             data = {k: v for k, v in data.items() if v is not None}
 
-            response = requests.put(url, headers=headers, json=data)
-            if response.status_code != 200:
+            response = requests.put(url, headers=headers, json=data) if not grouped else None
+            if response is not None and response.status_code != 200:
                 raise ValidationError('Error al actualizar producto %s%s en Tienda Nube: %s' % (product.id, product.name, response.text))
             variants = self._tn_bound_variants(product)
             promo_map = self._tn_promo_by_variant(variants)
@@ -715,9 +723,9 @@ class TnStore(models.Model):
                     "age_group": variant.rango_edad_tn if variant.rango_edad_tn and self.update_product_tn_age_group else None,
                     "gender": variant.sexo_tn if variant.sexo_tn and self.update_product_tn_gender else None,
                     "cost": variant.standard_price if variant.standard_price > 0 and self.update_product_tn_cost else None,
-                    "description": variant.product_tmpl_id.description_sale if self.update_product_tn_description else None,
-                    "published": binding.published if self.update_product_tn_published else None,
-                    "free_shipping": binding.free_shipping if self.update_product_tn_free_shipping else None,
+                    "description": variant.product_tmpl_id.description_sale if self.update_product_tn_description and not grouped else None,
+                    "published": binding.published if self.update_product_tn_published and not grouped else None,
+                    "free_shipping": binding.free_shipping if self.update_product_tn_free_shipping and not grouped else None,
                     "price": price_tn,
                     "stock": stock_variant,
                 }
@@ -734,6 +742,16 @@ class TnStore(models.Model):
             # Hacemos un commit y procedemos a actulizar stock por centro de distribucion
             self.env.cr.commit()
             self.update_product_stock_tn(product)
+
+    @api.model
+    def _tn_merge_products_payload(self, data_products):
+        """Une en una sola entrada los productos con el mismo ID de TN (productos Odoo agrupados en un
+        mismo producto de TN), para no mandar el mismo producto dos veces en un PATCH."""
+        merged = {}
+        for item in data_products:
+            entry = merged.setdefault(item['id'], {'id': item['id'], 'variants': []})
+            entry['variants'].extend(item['variants'])
+        return list(merged.values())
 
     # Dividir en lotes de hasta 40 variantes
     def _split_batches(self, products, max_variants):
@@ -825,7 +843,7 @@ class TnStore(models.Model):
                 })
 
         # Dividir en lotes de hasta 40 variantes
-        batches = self._split_batches(data_products, 40)
+        batches = self._split_batches(self._tn_merge_products_payload(data_products), 40)
 
         for batch in batches:
             response = requests.patch(url, headers=headers, json=batch)
@@ -936,7 +954,7 @@ class TnStore(models.Model):
 
         if not data_products:
             return
-        batches = self._split_batches(data_products, 40)
+        batches = self._split_batches(self._tn_merge_products_payload(data_products), 40)
 
         for batch in batches:
             response = requests.patch(url, headers=headers, json=batch)

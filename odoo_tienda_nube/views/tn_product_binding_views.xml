@@ -8,6 +8,7 @@
                 <field name="store_id" readonly="1"/>
                 <field name="product_tmpl_id" readonly="1"/>
                 <field name="id_tn" optional="show"/>
+                <field name="tn_grouped" optional="show"/>
                 <field name="published"/>
                 <field name="free_shipping"/>
                 <field name="category_ids" widget="many2many_tags" options="{'no_create': True}" optional="show"/>
@@ -27,6 +28,7 @@
                 <field name="id_tn"/>
                 <filter name="published_tn" string="Publicados en TN" domain="[('id_tn', '!=', False)]"/>
                 <filter name="pending_tn" string="Pendientes de crear" domain="[('id_tn', '=', False)]"/>
+                <filter name="grouped_tn" string="Agrupados" domain="[('tn_grouped', '=', True)]"/>
                 <separator/>
                 <filter name="visible" string="Visibles en la tienda" domain="[('published', '=', True)]"/>
                 <filter name="hidden" string="Ocultos en la tienda" domain="[('published', '=', False)]"/>
