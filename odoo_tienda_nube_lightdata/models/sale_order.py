@@ -113,7 +113,7 @@ class SaleOrder(models.Model):
         errors = []
         for ref in self._lightdata_refs():
             try:
-                data = store._lightdata_request('/obtener-datos-shipment-ml', {'idEnvio': ref}, client_token=False)
+                data = store._lightdata_request('/obtener-datos-shipment-ml-publico', {'idEnvio': ref})
             except UserError as e:
                 errors.append('%s: %s' % (ref, e))
                 continue
