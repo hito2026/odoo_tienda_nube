@@ -12,5 +12,5 @@ API externa de LightData (`https://apiexterna.lightdata.com.ar/externa`).
 
 ## Funcionamiento
 - A esas órdenes no se les pide etiqueta a Tienda Nube (no quedan etiquetas FAILED).
-- "Imprimir etiqueta" (venta, transferencia o Código de barras) busca el envío en LightData (`/obtener-datos-shipment-ml` por ID y número de orden TN), guarda el ID de envío y el link de seguimiento, y descarga la etiqueta (`/obtener-etiqueta`) en PDF o ZPL sin guardarla.
+- "Imprimir etiqueta" (venta, transferencia o Código de barras) busca el envío en LightData (`/obtener-datos-shipment-ml-publico` por ID y número de orden TN, con token de empresa en el header y token de cliente en el body), guarda el ID de envío y el link de seguimiento, y descarga la etiqueta (`/obtener-etiqueta`) en PDF o ZPL sin guardarla.
 - Si LightData no encuentra el envío, el "ID envío LightData" se puede cargar a mano en la solapa Tienda Nube de la venta.
