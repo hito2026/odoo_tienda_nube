@@ -84,6 +84,9 @@ class TiendaNubeResCompanyInherit(models.Model):
              "Solo se copian los valores mayores a 0. Para la carga inicial usar el boton "
              "'Copiar medidas de Inventario'.",
     )
+    tn_review_user_id = fields.Many2one(
+        'res.users', 'Responsable de revisiones TN',
+        help="Recibe una actividad por cada revisión nueva de Tienda Nube (Tienda Nube > Revisiones).")
     tn_config_confirmation_sale = fields.Boolean('Confirmar venta', help="Si esta activo se confirma la venta al crear la orden de venta, sino se deja en estado borrador")
     tn_config_stock_realtime = fields.Boolean('Stock en tiempo real', help="Si esta activo se actualiza el stock en tiempo real, sino se actualiza cada 30 minutos")
     tn_pricelist_id = fields.Many2one('product.pricelist', string='Lista de Precios Tienda Nube', help="Lista de precios que se usara para los productos de Tienda Nube")
@@ -634,6 +637,23 @@ class TiendaNubeResCompanyInherit(models.Model):
         """Precio promocional para TN: None (null en el JSON) cuando no hay promo, para que TN la quite."""
         return variant.precio_promocional_tn or None
 
+    def _tn_review_sync_result(self, kind, label, errors, total):
+        """Revisión de la sincronización masiva (cron): se abre si falló algún lote y se cierra sola en
+        la próxima corrida completa sin errores."""
+        if not self.env.context.get('tn_full_sync'):
+            return
+        Review = self.env['tn.review']
+        key = 'sync:%s' % kind
+        if errors:
+            Review._tn_raise(
+                key, _('%s: Tienda Nube rechazó %s de %s envíos') % (label, len(errors), total),
+                _('La última sincronización de %s a Tienda Nube tuvo errores; los productos de esos '
+                  'envíos no se actualizaron. Se cierra sola cuando una corrida termina sin errores.\n\n%s')
+                % (label.lower(), '\n'.join(errors)),
+                review_type='sync', level='error', company=self)
+        else:
+            Review._tn_resolve(key, company=self)
+
     @api.model
     def _tn_merge_products_payload(self, data_products):
         """Une en una sola entrada los productos con el mismo ID de TN (productos Odoo agrupados en un
@@ -739,10 +759,16 @@ class TiendaNubeResCompanyInherit(models.Model):
         # Dividir en lotes de hasta 40 variantes
         batches = self._split_batches(self._tn_merge_products_payload(data_products), 40)
 
+        errors = []
         for batch in batches:
             response = requests.patch(url, headers=headers, json=batch)
             if response.status_code != 200:
-                raise ValidationError('Error al actualizar precios de Tienda Nube: %s' % response.text)
+                errors.append('Productos TN %s: %s' % (
+                    ', '.join(str(p['id']) for p in batch), response.text[:500]))
+        self._tn_review_sync_result('price', _('Precios'), errors, len(batches))
+        if errors:
+            raise ValidationError('Error al actualizar precios de Tienda Nube (%s de %s lotes):\n%s' % (
+                len(errors), len(batches), '\n'.join(errors)))
 
         # PATCH /products/stock-price no acepta promotional_price: la promo se envia por producto
         # con PATCH /products/{id}/variants, que solo actualiza las variantes enviadas (no crea ni borra).
@@ -848,6 +874,7 @@ class TiendaNubeResCompanyInherit(models.Model):
             if response.status_code != 200:
                 errors.append('Productos TN %s: %s' % (
                     ', '.join(str(p['id']) for p in batch), response.text[:500]))
+        self._tn_review_sync_result('stock', _('Stock'), errors, len(batches))
         if errors:
             raise ValidationError('Error al actualizar stock de Tienda Nube (%s de %s lotes):\n%s' % (
                 len(errors), len(batches), '\n'.join(errors)))

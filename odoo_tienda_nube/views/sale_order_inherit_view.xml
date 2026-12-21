@@ -6,6 +6,17 @@
             <field name="model">sale.order</field>
             <field name="inherit_id" ref="sale.view_order_form"/>
             <field name="arch" type="xml">
+                <sheet position="before">
+                    <field name="tn_missing_variant_ids" invisible="1"/>
+                    <div class="alert alert-danger mb-0" role="alert"
+                         invisible="not tn_missing_variant_ids or state not in ('draft', 'sent')">
+                        <strong>Faltan productos del pedido de Tienda Nube</strong> (su variante no está vinculada en
+                        Odoo), por eso no se confirmó:
+                        <field name="tn_missing_products" class="d-block"/>
+                        Vinculá las variantes en Tienda Nube &gt; Configuración &gt; Variantes sin match: el pedido se
+                        vuelve a armar y se confirma solo. O agregá los productos a mano y confirmalo.
+                    </div>
+                </sheet>
                 <notebook position="inside">
                     <page string="Tienda Nube" name="tienda_nube_page">
                         <button name="create_order_from_tn" string="Crear / Actualizar orden desde Tienda Nube" type="object" class="oe_highlight" invisible="state != 'draft'"/>

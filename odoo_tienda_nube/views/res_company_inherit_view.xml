@@ -13,6 +13,7 @@
                             <field name="tiendanube_access_token" />
                             <button name="action_test_connection_tn" type="object" string="🔗 Probar Conexión" class="oe_highlight"/>
                             <field name="tn_config_confirmation_sale"/>
+                            <field name="tn_review_user_id"/>
                             <field name="tn_config_stock"/>
                             <field name="tn_stock_threshold_percent"/>
                             <field name="tn_stock_location_ids" widget="many2many_tags"/>

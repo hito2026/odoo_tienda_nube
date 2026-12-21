@@ -1,5 +1,15 @@
 # Changelog — Tienda Nube ⇆ Odoo Connector
 
+## [17.0.6.19.0] - 2026-12-21
+### Added
+- Tienda Nube > Revisiones: panel con lo que el usuario tiene que revisar (pedidos con productos sin vincular, variantes sin vincular o con SKU repetido, errores de sincronización de stock y precios, configuración de pagos, envíos y etiquetas, contactos). Una revisión por problema con contador, link al registro y actividad al "Responsable de revisiones TN" (Compañía > Tienda Nube). Se cierran solas cuando el problema se resuelve (cron cada hora) y se reabren si vuelve a pasar. Las variantes sin vincular se resumen una vez por día. Al actualizar se cargan los avisos del log de los últimos 30 días.
+### Changed
+- Un pedido de Tienda Nube con productos cuya variante no está vinculada ya no se confirma incompleto: queda en presupuesto con una alerta. Cuando se vinculan las variantes se vuelve a armar y se confirma solo; mientras falten no se reimporta (no pisa lo que se cargue a mano).
+- Precios: un lote rechazado por Tienda Nube no corta los demás.
+- Actualizar el módulo ya no vuelve a prender los crons de stock y precios si se apagaron a mano.
+### Fixed
+- Cancelar la etiqueta al cancelar la venta fallaba si el usuario no tenía permisos de Ventas.
+
 ## [17.0.6.18.0] - 2026-12-21
 ### Fixed
 - Stock a Tienda Nube: desde 17.0.6.16.0 el cron fallaba siempre con "Too many variants sent for update" (422) y no actualizaba stock. El cron pasa variantes y cada una traía todas las de su producto; al unir las entradas del mismo producto TN quedaban más de 50 variantes repetidas. Ahora se descartan las repetidas, un producto con más de 40 variantes se reparte en varios lotes, y un lote rechazado no corta los demás.

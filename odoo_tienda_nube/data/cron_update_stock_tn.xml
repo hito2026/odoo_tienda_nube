@@ -8,7 +8,7 @@
             <field name="interval_type">minutes</field>
             <field name="numbercall">-1</field>
             <field name="state">code</field>
-            <field name="active" eval="True"/>
+            <!-- sin "active": actualizar el módulo no debe volver a prender un cron apagado a mano -->
             <field name="user_id" ref="base.user_root"/>
             <field name="code">
 if model._tn_sync_disabled():
@@ -26,7 +26,7 @@ for company in companies:
     for warehouse in warehouses:
       location_id_tn.append(warehouse.location_id_tn)
     if len(location_id_tn) > 0:
-      company.update_product_stock_tn(products, location_id_tn)</field>
+      company.with_context(tn_full_sync=True).update_product_stock_tn(products, location_id_tn)</field>
         </record>
     </data>
 </odoo>

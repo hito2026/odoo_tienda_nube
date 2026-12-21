@@ -26,8 +26,12 @@ class TnLog(models.Model):
     error_tn = fields.Text('Error Tienda Nube')
 
     @api.model
-    def create_log(self, name, message, model, model_id, level='info', error_tn=False):
-        self.create({
+    def create_log(self, name, message, model, model_id, level='info', error_tn=False,
+                   review_key=None, review_type=None, review_rule=None):
+        """Registra en el log. Las advertencias y errores además abren (o actualizan) una revisión
+        para el usuario en Tienda Nube > Revisiones; review_key/review_rule permiten agruparlas y
+        que se cierren solas cuando el problema se resuelve."""
+        log = self.create({
             'name': name,
             'message': message,
             'model': model,
@@ -35,6 +39,10 @@ class TnLog(models.Model):
             'level': level,
             'error_tn': error_tn,
         })
+        if level in ('warning', 'error') and not self.env.context.get('tn_no_review'):
+            self.env['tn.review']._tn_review_from_log(
+                log, key=review_key, review_type=review_type, rule=review_rule)
+        return log
         
     def mark_as_solved(self):
         for rec in self:

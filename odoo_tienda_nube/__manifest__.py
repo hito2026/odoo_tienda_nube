@@ -4,7 +4,7 @@
     "summary": """
         Conector de Tienda Nube con Odoo""",
     "category": "Sale",
-    "version": "17.0.6.18.0",
+    "version": "17.0.6.19.0",
     "website": "https://www.hitofusion.com",
     "author": "Hitofusion, Iván Arriola, Valentín Romero",
     "license": "LGPL-3",
@@ -14,6 +14,7 @@
         "sale_management",
         "sale_stock",
         "account",
+        "mail",
     ],
     "data": [
         "data/product_discount_tn.xml",
@@ -51,6 +52,8 @@
         "views/test_connection_tn_wizard_view.xml",
         "views/tn_shipping_label_views.xml",
         "views/stock_picking_views.xml",
+        "views/tn_review_views.xml",
+        "data/cron_tn_review.xml",
     ],
     "assets": {
         'web.assets_backend': [
