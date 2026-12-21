@@ -48,6 +48,8 @@ def migrate(cr, version):
                     'payment_mapping', 'config'
         elif name == 'Orden TN no pagada':
             continue
+        elif name == 'No se pudo crear Orden de Venta' and order.id_tn:
+            key, rule, review_type = 'order_import:%s:%s' % (order.tn_store_id.id, order.id_tn), 'order_import', 'order'
         elif name == 'Error al importar orden de Tienda Nube':
             match = ORDER_TN_RE.search(message)
             if match:
