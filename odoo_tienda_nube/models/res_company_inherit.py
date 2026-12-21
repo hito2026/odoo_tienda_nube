@@ -637,6 +637,33 @@ class TiendaNubeResCompanyInherit(models.Model):
         """Precio promocional para TN: None (null en el JSON) cuando no hay promo, para que TN la quite."""
         return variant.precio_promocional_tn or None
 
+    def _tn_send_stock_price_batches(self, url, headers, batches, kind, label):
+        """Manda los lotes a PATCH /products/stock-price. Un lote rechazado no corta los demás.
+
+        En la corrida masiva (cron, tn_full_sync) los errores quedan en la revisión y en el log del
+        servidor: no se levanta una excepción porque desharía la revisión. En el resto se informan al
+        usuario al final."""
+        errors = []
+        for batch in batches:
+            error = None
+            try:
+                response = requests.patch(url, headers=headers, json=batch)
+                if response.status_code != 200:
+                    error = '%s %s' % (response.status_code, response.text[:500])
+            except requests.RequestException as e:
+                error = str(e)
+            if error is not None:
+                errors.append('Productos TN %s: %s' % (', '.join(str(p['id']) for p in batch), error))
+        self._tn_review_sync_result(kind, label, errors, len(batches))
+        if not errors:
+            return
+        message = _('%s: error al actualizar en Tienda Nube (%s de %s lotes):\n%s') % (
+            label, len(errors), len(batches), '\n'.join(errors))
+        if self.env.context.get('tn_full_sync'):
+            _logger.error('[TN] %s', message)
+            return
+        raise ValidationError(message)
+
     def _tn_review_sync_result(self, kind, label, errors, total):
         """Revisión de la sincronización masiva (cron): se abre si falló algún lote y se cierra sola en
         la próxima corrida completa sin errores."""
@@ -759,16 +786,7 @@ class TiendaNubeResCompanyInherit(models.Model):
         # Dividir en lotes de hasta 40 variantes
         batches = self._split_batches(self._tn_merge_products_payload(data_products), 40)
 
-        errors = []
-        for batch in batches:
-            response = requests.patch(url, headers=headers, json=batch)
-            if response.status_code != 200:
-                errors.append('Productos TN %s: %s' % (
-                    ', '.join(str(p['id']) for p in batch), response.text[:500]))
-        self._tn_review_sync_result('price', _('Precios'), errors, len(batches))
-        if errors:
-            raise ValidationError('Error al actualizar precios de Tienda Nube (%s de %s lotes):\n%s' % (
-                len(errors), len(batches), '\n'.join(errors)))
+        self._tn_send_stock_price_batches(url, headers, batches, 'price', _('Precios'))
 
         # PATCH /products/stock-price no acepta promotional_price: la promo se envia por producto
         # con PATCH /products/{id}/variants, que solo actualiza las variantes enviadas (no crea ni borra).
@@ -867,17 +885,7 @@ class TiendaNubeResCompanyInherit(models.Model):
             return
         batches = self._split_batches(self._tn_merge_products_payload(data_products), 40)
 
-        # Un lote rechazado no corta los demás: se mandan todos y se informa al final.
-        errors = []
-        for batch in batches:
-            response = requests.patch(url, headers=headers, json=batch)
-            if response.status_code != 200:
-                errors.append('Productos TN %s: %s' % (
-                    ', '.join(str(p['id']) for p in batch), response.text[:500]))
-        self._tn_review_sync_result('stock', _('Stock'), errors, len(batches))
-        if errors:
-            raise ValidationError('Error al actualizar stock de Tienda Nube (%s de %s lotes):\n%s' % (
-                len(errors), len(batches), '\n'.join(errors)))
+        self._tn_send_stock_price_batches(url, headers, batches, 'stock', _('Stock'))
 
     # Obtnenemos todas las categorias de Tienda Nube GET /categories
     def get_all_categories_tn(self):
