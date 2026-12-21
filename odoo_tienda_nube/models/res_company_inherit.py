@@ -637,34 +637,46 @@ class TiendaNubeResCompanyInherit(models.Model):
     @api.model
     def _tn_merge_products_payload(self, data_products):
         """Une en una sola entrada los productos con el mismo ID de TN (productos Odoo agrupados en un
-        mismo producto de TN), para no mandar el mismo producto dos veces en un PATCH."""
+        mismo producto de TN), para no mandar el mismo producto dos veces en un PATCH.
+        Descarta variantes repetidas (misma variante y mismas ubicaciones): el cron de stock pasa
+        variantes y cada una trae a todas las de su producto."""
         merged = {}
+        seen = set()
         for item in data_products:
             entry = merged.setdefault(item['id'], {'id': item['id'], 'variants': []})
-            entry['variants'].extend(item['variants'])
+            for variant in item['variants']:
+                key = (item['id'], variant['id'], tuple(sorted(
+                    str(level.get('location_id')) for level in variant.get('inventory_levels') or [])))
+                if key in seen:
+                    continue
+                seen.add(key)
+                entry['variants'].append(variant)
         return list(merged.values())
 
-    # Dividir en lotes de hasta 40 variantes
+    # Dividir en lotes de hasta max_variants variantes
     def _split_batches(self, products, max_variants):
+        """Arma lotes de hasta max_variants variantes. Un producto con más variantes que el máximo se
+        reparte en varias entradas (cada una en su lote), porque TN rechaza el PATCH entero con
+        'Too many variants sent for update'."""
         batches = []
         current_batch = []
         current_variants_count = 0
-        
+
         for product in products:
-            product_variants_count = len(product["variants"])
-            
-            if current_variants_count + product_variants_count > max_variants:
-                batches.append(current_batch)
-                current_batch = []
-                current_variants_count = 0
-            
-            current_batch.append(product)
-            current_variants_count += product_variants_count
-        
+            variants = product["variants"]
+            chunks = [variants[i:i + max_variants] for i in range(0, len(variants), max_variants)] or [[]]
+            for chunk in chunks:
+                if current_batch and current_variants_count + len(chunk) > max_variants:
+                    batches.append(current_batch)
+                    current_batch = []
+                    current_variants_count = 0
+                current_batch.append(dict(product, variants=chunk))
+                current_variants_count += len(chunk)
+
         if current_batch:
             batches.append(current_batch)
-        
-        return batches 
+
+        return batches
 
     # Metodo de actualizacion de precio desde Odoo a TN
     def update_product_price_tn(self, products):
@@ -828,11 +840,17 @@ class TiendaNubeResCompanyInherit(models.Model):
         if not data_products:
             return
         batches = self._split_batches(self._tn_merge_products_payload(data_products), 40)
-        
+
+        # Un lote rechazado no corta los demás: se mandan todos y se informa al final.
+        errors = []
         for batch in batches:
             response = requests.patch(url, headers=headers, json=batch)
             if response.status_code != 200:
-                raise ValidationError('Error al actualizar stock de Tienda Nube: %s' % response.text)
+                errors.append('Productos TN %s: %s' % (
+                    ', '.join(str(p['id']) for p in batch), response.text[:500]))
+        if errors:
+            raise ValidationError('Error al actualizar stock de Tienda Nube (%s de %s lotes):\n%s' % (
+                len(errors), len(batches), '\n'.join(errors)))
 
     # Obtnenemos todas las categorias de Tienda Nube GET /categories
     def get_all_categories_tn(self):

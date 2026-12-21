@@ -1,5 +1,9 @@
 # Changelog — Tienda Nube ⇆ Odoo Connector
 
+## [17.0.6.18.0] - 2026-12-21
+### Fixed
+- Stock a Tienda Nube: desde 17.0.6.16.0 el cron fallaba siempre con "Too many variants sent for update" (422) y no actualizaba stock. El cron pasa variantes y cada una traía todas las de su producto; al unir las entradas del mismo producto TN quedaban más de 50 variantes repetidas. Ahora se descartan las repetidas, un producto con más de 40 variantes se reparte en varios lotes, y un lote rechazado no corta los demás.
+
 ## [17.0.6.17.0] - 2026-12-18
 ### Fixed
 - Pedidos de Tienda Nube a punto de retiro del transportista (Envío Nube - Andreani a sucursal, "Punto de retiro") se tomaban como retiro en el local y no ofrecían imprimir etiqueta. Ahora son envío (muestran el punto de retiro) y se pide la etiqueta al validar. Retiro en el local queda solo para retiros sin transportista. Se recalculan las transferencias existentes.
