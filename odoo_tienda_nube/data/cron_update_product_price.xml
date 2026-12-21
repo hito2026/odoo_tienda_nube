@@ -7,7 +7,7 @@
             <field name="interval_number">1</field>
             <field name="interval_type">days</field>
             <field name="state">code</field>
-            <field name="active" eval="True"/>
+            <!-- sin "active": actualizar el módulo no debe volver a prender un cron apagado a mano -->
             <field name="user_id" ref="base.user_root"/>
             <field name="code">
 if model._tn_sync_disabled():
@@ -18,7 +18,7 @@ for company in companies:
   if company.tn_config_update_product_price_cron:
     products = env['product.template'].search([('id_tn', '!=', False)])
     if len(products):
-      company.update_product_price_tn(products)</field>
+      company.with_context(tn_full_sync=True).update_product_price_tn(products)</field>
         </record>
     </data>
 </odoo>

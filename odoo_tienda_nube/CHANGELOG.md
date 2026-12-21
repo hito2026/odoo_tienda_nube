@@ -1,5 +1,17 @@
 # Changelog — Tienda Nube ⇆ Odoo Connector
 
+## [18.0.7.11.0] - 2026-12-21
+### Added
+- Tienda Nube > Revisiones: panel con lo que el usuario tiene que revisar (pedidos con productos sin vincular, errores de sincronización de stock y precios, configuración de pagos, envíos y etiquetas, contactos). Una revisión por problema con contador, link al registro y actividad al "Responsable de revisiones TN" (Compañía > Tienda Nube). Se cierran solas cuando el problema se resuelve (cron cada hora) y se reabren si vuelve a pasar. Al actualizar se cargan los avisos del log de los últimos 30 días.
+### Changed
+- Un pedido con productos cuya variante no está vinculada no se confirma incompleto: queda en presupuesto con una alerta. Cuando se vinculan las variantes se vuelve a armar y se confirma solo; mientras falten no se reimporta (no pisa lo que se cargue a mano).
+- Un lote de stock o precios rechazado por Tienda Nube no corta los demás.
+- Actualizar el módulo ya no vuelve a prender los crons de stock y precios si se apagaron a mano.
+### Fixed
+- Stock a Tienda Nube: el cron podía fallar siempre con "Too many variants sent for update" (422) por variantes repetidas en el envío. Se descartan las repetidas y un producto con más de 40 variantes se reparte en varios lotes.
+- Antes un pedido con un producto sin vincular quedaba a medio importar (y auto_account podía confirmarlo así).
+- Cancelar la etiqueta al cancelar la venta fallaba si el usuario no tenía permisos de Ventas.
+
 ## [18.0.7.10.0] - 2026-12-19
 ### Fixed
 - Pedidos de Tienda Nube a punto de retiro del transportista (Envío Nube - Andreani a sucursal, "Punto de retiro") se tomaban como retiro en el local y no ofrecían imprimir etiqueta. Ahora son envío (muestran el punto de retiro) y se pide la etiqueta al validar. Retiro en el local queda solo para retiros sin transportista. Se recalculan las transferencias existentes.

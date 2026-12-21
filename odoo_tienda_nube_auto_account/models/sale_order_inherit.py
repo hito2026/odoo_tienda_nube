@@ -40,6 +40,8 @@ class SaleOrderTnAutoAccount(models.Model):
         for order in self:
             if order.state != "draft" or not order.id_tn:
                 continue
+            if not order._tn_can_auto_confirm():
+                continue
             if not order._tn_is_paid_or_authorized():
                 continue
             try:
@@ -250,12 +252,17 @@ class SaleOrderTnAutoAccount(models.Model):
 
         if mapping:
             self._tn_log(
+                review_key="payment_mapping%s:%s:%s" % (
+                    "_temp" if created_with_temp_journal else "", method, gateway or ""),
+                review_rule=False if created_with_temp_journal else "payment_mapping",
                 level="warning",
                 title="Mapeo de pago TN creado automaticamente",
                 message=_build_mapping_log(created_with_temp_journal=created_with_temp_journal),
             )
         else:
             self._tn_log(
+                review_key="payment_mapping:%s:%s" % (method, gateway or ""),
+                review_rule="payment_mapping",
                 level="warning",
                 title="No se pudo crear mapeo TN automaticamente",
                 message=(
@@ -336,6 +343,8 @@ class SaleOrderTnAutoAccount(models.Model):
         mapping = self._tn_get_payment_mapping()
         if not mapping:
             self._tn_log(
+                review_key="payment_mapping:%s:%s" % (self.payment_method_tn or "", self.gateway_tn or ""),
+                review_rule="payment_mapping",
                 level="warning",
                 title="No hay mapeo para metodo de pago TN",
                 message=(
@@ -348,6 +357,8 @@ class SaleOrderTnAutoAccount(models.Model):
 
         if not mapping.journal_id:
             self._tn_log(
+                review_key="payment_mapping:%s:%s" % (self.payment_method_tn or "", self.gateway_tn or ""),
+                review_rule="payment_mapping",
                 level="warning",
                 title="Mapeo TN sin diario configurado",
                 message=(
@@ -456,8 +467,28 @@ class SaleOrderTnAutoAccount(models.Model):
             if payment:
                 order._tn_reconcile_payment_invoice(payment, invoice)
 
-    def _tn_log(self, level, title, message, error_tn=False):
+    # Reglas de cierre de las revisiones que generan los avisos de este módulo (por título)
+    _TN_REVIEW_RULES = {
+        "Error al confirmar orden automaticamente": "order_confirmed",
+        "Remito no validado automaticamente": "order_delivered",
+        "Error al validar remito automaticamente": "order_delivered",
+        "Entregas pendientes de validar": "order_delivered",
+        "Error al crear factura automatica": "order_invoiced",
+        "Error al publicar factura automatica": "order_invoiced",
+        "No se pudo crear factura automatica": "order_invoiced",
+        "Error al crear pago automatico": "order_paid",
+        "Error en conciliacion automatica": "order_paid",
+        "Diario sin metodo de pago inbound": "order_paid",
+    }
+
+    def _tn_log(self, level, title, message, error_tn=False, review_key=None, review_rule=None):
         self.ensure_one()
+        if not review_key and title in self._TN_REVIEW_RULES:
+            review_rule = self._TN_REVIEW_RULES[title]
+            review_key = "%s:%s" % (review_rule, self.id)
+        if title == "Orden TN no pagada":
+            # Informativo: el pedido se factura solo cuando TN lo marca pagado
+            level = "info"
         self.env["tn.log"].sudo().create_log(
             name=title,
             message=message,
@@ -465,4 +496,7 @@ class SaleOrderTnAutoAccount(models.Model):
             model_id=self.id,
             level=level,
             error_tn=error_tn,
+            review_key=review_key,
+            review_type="config" if (review_key or "").startswith("payment_mapping") else None,
+            review_rule=review_rule,
         )

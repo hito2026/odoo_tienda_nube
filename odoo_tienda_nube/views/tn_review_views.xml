@@ -1,0 +1,129 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="tn_review_view_tree" model="ir.ui.view">
+        <field name="name">tn.review.tree</field>
+        <field name="model">tn.review</field>
+        <field name="arch" type="xml">
+            <list string="Revisiones Tienda Nube" create="false"
+                  decoration-danger="state == 'open' and level == 'error'"
+                  decoration-warning="state == 'open' and level == 'warning'"
+                  decoration-muted="state != 'open'">
+                <field name="last_date" string="Fecha"/>
+                <field name="review_type" widget="badge"/>
+                <field name="name"/>
+                <field name="res_name" string="Registro" optional="show"/>
+                <field name="count" optional="show"/>
+                <field name="level" column_invisible="1"/>
+                <field name="res_id" column_invisible="1"/>
+                <field name="rule" column_invisible="1"/>
+                <field name="user_id" widget="many2one_avatar_user" optional="show"/>
+                <field name="company_id" groups="base.group_multi_company" optional="hide"/>
+                <field name="state" widget="badge" decoration-danger="state == 'open'"
+                       decoration-success="state == 'done'"/>
+                <button name="action_open_record" type="object" string="Abrir" icon="fa-external-link"
+                        invisible="not res_id"/>
+                <button name="action_done" type="object" string="Resuelta" icon="fa-check"
+                        invisible="state != 'open'"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="tn_review_view_form" model="ir.ui.view">
+        <field name="name">tn.review.form</field>
+        <field name="model">tn.review</field>
+        <field name="arch" type="xml">
+            <form string="Revisión Tienda Nube" create="false">
+                <header>
+                    <button name="action_open_record" type="object" string="Abrir registro" class="btn-primary"
+                            invisible="not res_id"/>
+                    <button name="action_done" type="object" string="Marcar resuelta" invisible="state != 'open'"/>
+                    <button name="action_check" type="object" string="Verificar ahora"
+                            invisible="state != 'open' or not rule"/>
+                    <button name="action_ignore" type="object" string="Ignorar" invisible="state != 'open'"/>
+                    <button name="action_reopen" type="object" string="Reabrir" invisible="state == 'open'"/>
+                    <field name="state" widget="statusbar" statusbar_visible="open,done"/>
+                </header>
+                <sheet>
+                    <field name="res_id" invisible="1"/>
+                    <field name="rule" invisible="1"/>
+                    <field name="detail" invisible="1"/>
+                    <div class="oe_title">
+                        <h2><field name="name" readonly="1"/></h2>
+                    </div>
+                    <group>
+                        <group>
+                            <field name="review_type" readonly="1"/>
+                            <field name="level" readonly="1"/>
+                            <field name="res_name" invisible="not res_name"/>
+                            <field name="user_id"/>
+                        </group>
+                        <group>
+                            <field name="first_date"/>
+                            <field name="last_date"/>
+                            <field name="count"/>
+                            <field name="solved_date" invisible="not solved_date"/>
+                            <field name="company_id" groups="base.group_multi_company" readonly="1"/>
+                        </group>
+                    </group>
+                    <div class="alert alert-info" role="status" invisible="not rule or state != 'open'">
+                        Esta revisión se cierra sola cuando se corrige el problema (se verifica cada hora).
+                    </div>
+                    <notebook>
+                        <page string="Detalle" name="message">
+                            <field name="message" readonly="1"/>
+                        </page>
+                        <page string="Información técnica" name="detail" invisible="not detail"
+                              groups="base.group_no_one">
+                            <field name="detail" readonly="1"/>
+                            <group>
+                                <field name="key"/>
+                                <field name="rule"/>
+                                <field name="res_model"/>
+                                <field name="res_id"/>
+                            </group>
+                        </page>
+                    </notebook>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="tn_review_view_search" model="ir.ui.view">
+        <field name="name">tn.review.search</field>
+        <field name="model">tn.review</field>
+        <field name="arch" type="xml">
+            <search string="Revisiones Tienda Nube">
+                <field name="name"/>
+                <field name="res_name"/>
+                <field name="message"/>
+                <filter string="Pendientes" name="open" domain="[('state', '=', 'open')]"/>
+                <filter string="Errores" name="errors" domain="[('level', '=', 'error')]"/>
+                <filter string="Mías" name="mine" domain="[('user_id', '=', uid)]"/>
+                <separator/>
+                <filter string="Resueltas" name="done" domain="[('state', '=', 'done')]"/>
+                <filter string="Ignoradas" name="ignored" domain="[('state', '=', 'ignored')]"/>
+                <group expand="0" string="Agrupar por">
+                    <filter string="Tipo" name="group_type" context="{'group_by': 'review_type'}"/>
+                    <filter string="Estado" name="group_state" context="{'group_by': 'state'}"/>
+                    <filter string="Responsable" name="group_user" context="{'group_by': 'user_id'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_tn_review" model="ir.actions.act_window">
+        <field name="name">Revisiones</field>
+        <field name="res_model">tn.review</field>
+        <field name="view_mode">list,form</field>
+        <field name="context">{'search_default_open': 1, 'search_default_group_type': 1}</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">No hay nada para revisar</p>
+            <p>Acá aparecen los problemas de la integración con Tienda Nube que necesitan una acción:
+                pedidos con productos sin vincular, errores de sincronización de
+                stock y precios, configuración pendiente y envíos/etiquetas.</p>
+        </field>
+    </record>
+
+    <menuitem id="menu_tn_review" name="Revisiones" parent="menu_tn" sequence="-1" action="action_tn_review"/>
+</odoo>
