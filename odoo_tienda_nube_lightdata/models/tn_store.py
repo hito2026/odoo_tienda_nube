@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 import logging
+import time
 
 import requests
 
@@ -10,6 +11,8 @@ _logger = logging.getLogger(__name__)
 
 LIGHTDATA_URL = 'https://apiexterna.lightdata.com.ar/externa'
 LIGHTDATA_TIMEOUT = 40
+# La etiqueta suele dar 500 al primer pedido y salir bien al siguiente: espera antes de cada reintento
+LIGHTDATA_LABEL_RETRY_WAITS = (1, 2)
 
 # tipoEtiqueta de /obtener-etiqueta. En ZPL LightData solo distingue 10x10 (0) y 10x15 (el resto)
 LIGHTDATA_LABEL_TYPES = [
@@ -90,12 +93,18 @@ class TnStore(models.Model):
         if client_token:
             values.setdefault('token', creds['client_token'])
         kwargs = {'params': values} if method == 'GET' else {'json': values}
-        try:
-            response = requests.request(
-                method, creds['url'] + path, timeout=LIGHTDATA_TIMEOUT,
-                headers={'Authorization': 'Bearer %s' % creds['company_token'], 'Accept': '*/*'}, **kwargs)
-        except requests.RequestException as e:
-            raise UserError(_('No se pudo conectar con LightData: %s') % e) from e
+        waits = list(LIGHTDATA_LABEL_RETRY_WAITS) if expect_file else []
+        while True:
+            try:
+                response = requests.request(
+                    method, creds['url'] + path, timeout=LIGHTDATA_TIMEOUT,
+                    headers={'Authorization': 'Bearer %s' % creds['company_token'], 'Accept': '*/*'}, **kwargs)
+            except requests.RequestException as e:
+                raise UserError(_('No se pudo conectar con LightData: %s') % e) from e
+            if response.status_code < 500 or not waits:
+                break
+            _logger.info('LightData %s %s -> %s, se reintenta', method, path, response.status_code)
+            time.sleep(waits.pop(0))
         content_type = (response.headers.get('Content-Type') or '').lower()
         if expect_file and response.ok and 'json' not in content_type:
             if not response.content:
