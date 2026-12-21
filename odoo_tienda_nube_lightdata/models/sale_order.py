@@ -123,6 +123,7 @@ class SaleOrder(models.Model):
                     'lightdata_envio_id': str(did),
                     'lightdata_tracking_url': data.get('url_seguimiento') or self.lightdata_tracking_url,
                 })
+                self.env['tn.review']._tn_resolve('lightdata_envio:%s' % self.id)
                 return self.lightdata_envio_id
             errors.append('%s: sin datos' % ref)
         raise UserError(_(
@@ -213,7 +214,8 @@ class SaleOrder(models.Model):
             _logger.info('LightData: no se encontró el envío de %s al validar: %s', self.name, e)
             self.env['tn.log'].create_log(
                 'LightData: envío no encontrado %s' % self.name, str(e),
-                'sale.order', self.id, 'warning', traceback.format_exc())
+                'sale.order', self.id, 'warning', traceback.format_exc(),
+                review_key='lightdata_envio:%s' % self.id, review_type='shipping', review_rule='lightdata_envio')
 
     def _tn_print_label(self, picking=None, source=None, request=True):
         if not self._lightdata_is_shipping():

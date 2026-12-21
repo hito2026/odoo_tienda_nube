@@ -171,7 +171,7 @@ class TiendaNubeWebHook(http.Controller):
                         #borrador (nueva o incompleta por una carrera con otro proceso)
                         #la (re)completamos con el JSON actual de Tienda Nube.
                         order = request.env['sale.order'].sudo()._tn_find_or_create(data['id'], store)
-                        if order.state == 'draft':
+                        if order._tn_needs_import():
                             order.sudo().with_company(company_id).create_order_from_tn()
                         exitoso = True
 
@@ -187,7 +187,7 @@ class TiendaNubeWebHook(http.Controller):
                     elif webhook.event == 'order/paid':
                         #Idem order/created: crea o refresca la orden en borrador.
                         order = request.env['sale.order'].sudo()._tn_find_or_create(data['id'], store)
-                        if order.state == 'draft':
+                        if order._tn_needs_import():
                             order.sudo().with_company(company_id).create_order_from_tn()
                         exitoso = True
 

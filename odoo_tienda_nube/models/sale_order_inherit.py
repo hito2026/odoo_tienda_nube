@@ -69,6 +69,11 @@ class SaleOrderTiendaNubeInherit(models.Model):
     shipping_store_branch_name_tn = fields.Char('Nombre de sucursal', help="Nombre de sucursal de Tienda Nube", copy=False)
     shipping_store_branch_extra_tn = fields.Char('Extra de sucursal', help="Extra de sucursal de Tienda Nube", copy=False)
     shipping_pickup_type_tn = fields.Char('Tipo de recoleccion', help="Tipo de recoleccion de Tienda Nube", copy=False)
+    tn_missing_products = fields.Text(
+        'Productos de TN faltantes', copy=False, readonly=True,
+        help="Productos del pedido de Tienda Nube cuya variante no está vinculada en Odoo. El pedido no se "
+             "confirma solo hasta que se puedan agregar todos.")
+    tn_missing_variant_ids = fields.Char('Variantes TN faltantes', copy=False, readonly=True)
 
     coupon_tn_ids = fields.Many2many('coupon.tn', string='Cupones Tienda Nube', help="Cupones de Tienda Nube", readonly=True)
     promotions_applied_tn = fields.Text('Promociones aplicadas', help="Promociones aplicadas de Tienda Nube", copy=False)
@@ -413,6 +418,22 @@ class SaleOrderTiendaNubeInherit(models.Model):
             str(error) if error else False,
         )
 
+    def _tn_can_auto_confirm(self):
+        """Un pedido de TN al que le faltan productos no se confirma solo."""
+        self.ensure_one()
+        return not self.tn_missing_variant_ids
+
+    def _tn_needs_import(self):
+        """Si hay que (re)armar el pedido desde TN: en borrador, salvo que le falten productos que
+        siguen sin vincular (reimportarlo borraría lo que el usuario haya cargado a mano)."""
+        self.ensure_one()
+        if self.state != 'draft':
+            return False
+        if not self.tn_missing_variant_ids:
+            return True
+        store = self._tn_store()
+        return all(store._tn_find_variant(variant_id) for variant_id in self.tn_missing_variant_ids.split(','))
+
     @api.model
     def _tn_import_order(self, id_tn, store):
         """Importa una orden de TN en su propia transaccion, para los procesos masivos.
@@ -425,7 +446,7 @@ class SaleOrderTiendaNubeInherit(models.Model):
         try:
             order = self._tn_find_or_create(id_tn, store)
             order_id = order.id
-            if order.state == 'draft':
+            if order._tn_needs_import():
                 order.with_company(store.company_id).create_order_from_tn()
             self.env.cr.commit()  # pylint: disable=invalid-commit
             return True
@@ -440,6 +461,9 @@ class SaleOrderTiendaNubeInherit(models.Model):
                 'error',
                 traceback.format_exc(),
                 store=store,
+                review_key='order_import:%s:%s' % (store.id, id_tn),
+                review_type='order',
+                review_rule='order_import',
             )
             self.env.cr.commit()  # pylint: disable=invalid-commit
             return False
@@ -527,11 +551,13 @@ class SaleOrderTiendaNubeInherit(models.Model):
                 
                 # Completamos lineas de la orden
                 missing_lines = []
+                missing_variant_ids = []
                 for line in order['products']:
                     product = store._tn_find_variant(line['variant_id'])
 
                     if not product:
                         missing_lines.append("'%s' (TN id: %s)" % (line['name'], line['variant_id']))
+                        missing_variant_ids.append(str(line['variant_id']))
                         continue
                     #Verificamos si tenemos que quitar impuestos
                     price_unit = self._tn_price_unit_without_taxes(
@@ -551,11 +577,19 @@ class SaleOrderTiendaNubeInherit(models.Model):
                     )
                     self.env['tn.log'].create_log(
                         'Productos no encontrados — %s' % self.name,
-                        'Líneas omitidas por no estar sincronizadas con Odoo: %s' % ', '.join(missing_lines),
+                        'Faltan productos del pedido porque su variante de Tienda Nube no está vinculada en '
+                        'Odoo: %s. El pedido queda sin confirmar. Vinculá las variantes (o agregá los productos '
+                        'a mano y confirmá): cuando estén vinculadas el pedido se vuelve a importar y se '
+                        'confirma solo.' % ', '.join(missing_lines),
                         'sale.order',
                         self.id,
                         'error',
+                        review_key='order_missing:%s' % self.id,
+                        review_type='order',
+                        review_rule='order_missing_products',
                     )
+                self.tn_missing_products = '\n'.join(missing_lines) or False
+                self.tn_missing_variant_ids = ','.join(missing_variant_ids) or False
 
                 # DESCUENTOS
                 # Tienda Nube manda "coupon"/"promotional_discount" en null cuando no aplica,
@@ -654,14 +688,17 @@ class SaleOrderTiendaNubeInherit(models.Model):
                     self.warehouse_id = warehouse_id.id
 
                 # Verificamos si debemos confirmar la orden
-                if store.tn_config_confirmation_sale:
+                # (nunca si le faltan productos: se armaría el picking y la factura incompletos)
+                if store.tn_config_confirmation_sale and self._tn_can_auto_confirm():
                     self.action_confirm()
+                if not self.tn_missing_variant_ids:
+                    self.env['tn.review']._tn_resolve(['order_missing:%s' % self.id, 'order_import:%s:%s' % (store.id, self.id_tn)])
 
                 # Creamos un log
                 store._tn_log('Orden de venta {0} creada'.format(self.name), 'Orden de Venta creada desde Tienda Nube', 'sale.order', self.id, 'success')
             else:
                 # Creamos un log
-                store._tn_log('No se pudo crear Orden de Venta', 'Error al obtener orden de Tienda Nube', 'sale.order', self.id, 'error', response.text)
+                self.env['tn.log'].create_log('No se pudo crear Orden de Venta', 'Error al obtener orden de Tienda Nube', 'sale.order', self.id, 'error', response.text, store=store, review_key='order_import:%s:%s' % (store.id, self.id_tn), review_type='order', review_rule='order_import')
         except Exception as e:
             # Creamos un log con traceback completo para poder diagnosticar sin adivinar la linea
-            self.env['tn.log'].create_log('No se pudo crear Orden de Venta', str(e), 'sale.order', self.id, 'error', traceback.format_exc(), store=self.tn_store_id)
+            self.env['tn.log'].create_log('No se pudo crear Orden de Venta', str(e), 'sale.order', self.id, 'error', traceback.format_exc(), store=self.tn_store_id, review_key='order_import:%s:%s' % (self.tn_store_id.id, self.id_tn), review_type='order', review_rule='order_import')

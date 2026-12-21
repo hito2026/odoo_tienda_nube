@@ -135,6 +135,7 @@ Al actualizar desde una versión de una sola tienda, la migración crea una tien
 - **Importar catálogo inicial**: wizards “Create All Categories/Products/Orders/Coupons in Odoo”.  
 - **Sincronizar masivamente**: wizard **Mass Synchronize Products** (set/propaga `id_tn`, precios, flags).  
 - **Actualizar stock**: automático vía **realtime** o **CRON** (según configuración).  
+- **Revisiones**: menú **Tienda Nube > Revisiones** con lo que hay que resolver a mano (pedidos con productos sin vincular, errores de sincronización, configuración, etiquetas). Se cierran solas cuando se corrige el problema.  
 - **Monitoreo**: menú de **Logs** (`tn.log`) para revisar mensajes y errores.  
 - **Imágenes**: `GET /ati_tn_product_template_ids/<int:id>` sirve la imagen 1920 del producto por ID de variante.
 

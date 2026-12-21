@@ -7,7 +7,7 @@
       <field name="interval_number">5</field>
       <field name="interval_type">minutes</field>
       <field name="state">code</field>
-      <field name="active" eval="True" />
+      <!-- sin "active": actualizar el módulo no debe volver a prender un cron apagado a mano -->
       <field name="user_id" ref="base.user_root" />
       <field name="code">model.cron_update_stock_tn()</field>
     </record>

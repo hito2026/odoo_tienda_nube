@@ -68,6 +68,9 @@ class TnStore(models.Model):
         'Pausar sincronización de stock',
         help="Si esta activo no se sincroniza stock con esta tienda por ningún medio (ni tiempo real ni cron cada 5 minutos).",
     )
+    tn_review_user_id = fields.Many2one(
+        'res.users', 'Responsable de revisiones TN',
+        help="Recibe una actividad por cada revisión nueva de Tienda Nube (Tienda Nube > Revisiones).")
     tn_config_confirmation_sale = fields.Boolean('Confirmar venta', help="Si esta activo se confirma la venta al crear la orden de venta, sino se deja en estado borrador")
     tn_config_stock_realtime = fields.Boolean('Stock en tiempo real', help="Si esta activo se actualiza el stock en tiempo real, sino se actualiza cada 5 minutos")
     tn_pricelist_id = fields.Many2one('product.pricelist', string='Lista de Precios Tienda Nube', help="Lista de precios que se usara para los productos de esta tienda")
@@ -743,32 +746,88 @@ class TnStore(models.Model):
             self.env.cr.commit()
             self.update_product_stock_tn(product)
 
+    def _tn_send_stock_price_batches(self, url, headers, batches, kind, label):
+        """Manda los lotes a PATCH /products/stock-price. Un lote rechazado no corta los demás.
+
+        En la corrida masiva (cron, tn_full_sync) los errores quedan en la revisión y en el log del
+        servidor: no se levanta una excepción porque desharía la revisión. En el resto se informan al
+        usuario al final."""
+        errors = []
+        for batch in batches:
+            error = None
+            try:
+                response = requests.patch(url, headers=headers, json=batch)
+                if response.status_code != 200:
+                    error = '%s %s' % (response.status_code, response.text[:500])
+            except requests.RequestException as e:
+                error = str(e)
+            if error is not None:
+                errors.append('Productos TN %s: %s' % (', '.join(str(p['id']) for p in batch), error))
+        self._tn_review_sync_result(kind, label, errors, len(batches))
+        if not errors:
+            return
+        message = _('%s: error al actualizar en Tienda Nube (%s de %s lotes):\n%s') % (
+            label, len(errors), len(batches), '\n'.join(errors))
+        if self.env.context.get('tn_full_sync'):
+            _logger.error('[TN] %s', message)
+            return
+        raise ValidationError(message)
+
+    def _tn_review_sync_result(self, kind, label, errors, total):
+        """Revisión de la sincronización masiva (cron): se abre si falló algún lote y se cierra sola en
+        la próxima corrida completa sin errores."""
+        if not self.env.context.get('tn_full_sync'):
+            return
+        Review = self.env['tn.review']
+        key = 'sync:%s:%s' % (kind, self.id)
+        if errors:
+            Review._tn_raise(
+                key, _('%s: Tienda Nube rechazó %s de %s envíos') % (label, len(errors), total),
+                _('La última sincronización de %s a Tienda Nube tuvo errores; los productos de esos '
+                  'envíos no se actualizaron. Se cierra sola cuando una corrida termina sin errores.\n\n%s')
+                % (label.lower(), '\n'.join(errors)),
+                review_type='sync', level='error', record=self, store=self)
+        else:
+            Review._tn_resolve(key)
+
     @api.model
     def _tn_merge_products_payload(self, data_products):
         """Une en una sola entrada los productos con el mismo ID de TN (productos Odoo agrupados en un
-        mismo producto de TN), para no mandar el mismo producto dos veces en un PATCH."""
+        mismo producto de TN), para no mandar el mismo producto dos veces en un PATCH.
+        Descarta variantes repetidas (misma variante y mismas ubicaciones): el cron de stock pasa
+        variantes y cada una trae a todas las de su producto."""
         merged = {}
+        seen = set()
         for item in data_products:
             entry = merged.setdefault(item['id'], {'id': item['id'], 'variants': []})
-            entry['variants'].extend(item['variants'])
+            for variant in item['variants']:
+                key = (item['id'], variant['id'], tuple(sorted(
+                    str(level.get('location_id')) for level in variant.get('inventory_levels') or [])))
+                if key in seen:
+                    continue
+                seen.add(key)
+                entry['variants'].append(variant)
         return list(merged.values())
 
-    # Dividir en lotes de hasta 40 variantes
+    # Dividir en lotes de hasta max_variants variantes
     def _split_batches(self, products, max_variants):
+        """Arma lotes de hasta max_variants variantes. Un producto con más variantes que el máximo se
+        reparte en varias entradas (cada una en su lote), porque TN rechaza el PATCH entero con
+        'Too many variants sent for update'."""
         batches = []
         current_batch = []
         current_variants_count = 0
 
         for product in products:
-            product_variants_count = len(product["variants"])
-
-            if current_variants_count + product_variants_count > max_variants:
-                batches.append(current_batch)
-                current_batch = []
-                current_variants_count = 0
-
-            current_batch.append(product)
-            current_variants_count += product_variants_count
+            variants = product["variants"]
+            chunks = [variants[i:i + max_variants] for i in range(0, len(variants), max_variants)] or [[]]
+            for chunk in chunks:
+                if current_batch and current_variants_count + len(chunk) > max_variants:
+                    batches.append(current_batch)
+                    current_batch = []
+                    current_variants_count = 0
+                current_batch.append(dict(product, variants=chunk))
+                current_variants_count += len(chunk)
 
         if current_batch:
             batches.append(current_batch)
@@ -845,10 +904,7 @@ class TnStore(models.Model):
         # Dividir en lotes de hasta 40 variantes
         batches = self._split_batches(self._tn_merge_products_payload(data_products), 40)
 
-        for batch in batches:
-            response = requests.patch(url, headers=headers, json=batch)
-            if response.status_code != 200:
-                raise ValidationError('Error al actualizar precios de Tienda Nube: %s' % response.text)
+        self._tn_send_stock_price_batches(url, headers, batches, 'price', _('Precios'))
 
         # PATCH /products/stock-price no acepta promotional_price: la promo se envia por producto
         # con PATCH /products/{id}/variants, que solo actualiza las variantes enviadas (no crea ni borra).
@@ -956,10 +1012,7 @@ class TnStore(models.Model):
             return
         batches = self._split_batches(self._tn_merge_products_payload(data_products), 40)
 
-        for batch in batches:
-            response = requests.patch(url, headers=headers, json=batch)
-            if response.status_code != 200:
-                raise ValidationError('Error al actualizar stock de Tienda Nube: %s' % response.text)
+        self._tn_send_stock_price_batches(url, headers, batches, 'stock', _('Stock'))
 
     # --- Categorias ---------------------------------------------------------------
 
@@ -1245,7 +1298,7 @@ class TnStore(models.Model):
             if not store.location_ids.filtered('warehouse_id'):
                 continue
             templates = self.env['product.template'].search([('tn_binding_ids.store_id', '=', store.id)])
-            store.update_product_stock_tn(templates)
+            store.with_context(tn_full_sync=True).update_product_stock_tn(templates)
 
     @api.model
     def cron_update_product_price_tn(self):
@@ -1258,7 +1311,7 @@ class TnStore(models.Model):
                 ('tn_binding_ids.id_tn', '!=', False),
             ])
             if templates:
-                store.update_product_price_tn(templates)
+                store.with_context(tn_full_sync=True).update_product_price_tn(templates)
 
     # --- Conexion -----------------------------------------------------------------
 

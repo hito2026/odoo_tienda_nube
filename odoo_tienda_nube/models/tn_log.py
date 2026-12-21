@@ -27,10 +27,13 @@ class TnLog(models.Model):
     tn_store_id = fields.Many2one('tn.store', string='Tienda', index=True, ondelete='set null')
 
     @api.model
-    def create_log(self, name, message, model, model_id, level='info', error_tn=False, store=False):
+    def create_log(self, name, message, model, model_id, level='info', error_tn=False, store=False,
+                   review_key=None, review_type=None, review_rule=None):
+        """Registra en el log. Las advertencias y errores además abren (o actualizan) una revisión en
+        Tienda Nube > Revisiones; review_key/review_rule permiten que se cierren solas."""
         if not store and model == 'sale.order' and model_id:
             store = self.env['sale.order'].sudo().browse(model_id).exists().tn_store_id
-        self.sudo().create({
+        log = self.sudo().create({
             'tn_store_id': store.id if store else False,
             'name': name,
             'message': message,
@@ -39,6 +42,10 @@ class TnLog(models.Model):
             'level': level,
             'error_tn': error_tn,
         })
+        if level in ('warning', 'error') and not self.env.context.get('tn_no_review'):
+            self.env['tn.review']._tn_review_from_log(
+                log, key=review_key, review_type=review_type, rule=review_rule, store=store or None)
+        return log
         
     def mark_as_solved(self):
         for rec in self:

@@ -25,3 +25,4 @@ access_tn_store_location_user,tn_store_location_user,model_tn_store_location,bas
 access_tn_store_location_system,tn_store_location_system,model_tn_store_location,base.group_system,1,1,1,1
 access_tn_product_binding,tn_product_binding,model_tn_product_binding,base.group_user,1,1,1,1
 access_tn_product_variant_binding,tn_product_variant_binding,model_tn_product_variant_binding,base.group_user,1,1,1,1
+access_tn_review,tn_review,model_tn_review,base.group_user,1,1,1,1

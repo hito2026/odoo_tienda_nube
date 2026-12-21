@@ -515,9 +515,11 @@ class SaleOrderTnLabel(models.Model):
         """Al cancelar la venta en Odoo cancela sus etiquetas en TN. Nunca bloquea la cancelación."""
         self.ensure_one()
         try:
+            # sudo: quien cancela la venta puede no tener acceso a las líneas de venta ni a las etiquetas
+            order = self.sudo()
             with self.env.cr.savepoint():
-                self._tn_refresh_labels()
-                canceled, errors = self.tn_label_ids._tn_cancel(message='Venta cancelada en Odoo')
+                order._tn_refresh_labels()
+                canceled, errors = order.tn_label_ids._tn_cancel(message='Venta cancelada en Odoo')
         except Exception as e:
             _logger.warning('TN: no se pudieron cancelar las etiquetas de %s: %s', self.name, e)
             self.env['tn.log'].create_log(
