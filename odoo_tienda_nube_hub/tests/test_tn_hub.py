@@ -40,7 +40,7 @@ class TestTnHubClient(HttpCase):
 
     # helpers según versión: ficha vacía y ficha con tienda/token
     def _holder(self, store_id=False, token=False):
-        pricelist = self.env['product.pricelist'].create({'name': 'Lista %s' % (store_id or 'nueva')})
+        pricelist = self.env['product.pricelist'].create({'name': 'Lista %s' % (store_id or 'nueva'), 'company_id': False})
         vals = {'tiendanube_id': store_id, 'tiendanube_access_token': token}
         if token:
             vals['tn_pricelist_id'] = pricelist.id
