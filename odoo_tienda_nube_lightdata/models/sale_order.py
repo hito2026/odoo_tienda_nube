@@ -140,7 +140,8 @@ class SaleOrder(models.Model):
                 'zpl': 1,
             }, expect_file=True)
             return label_zpl.shift_zpl(
-                zpl, dpi=int(company.tn_label_zpl_dpi or 203), offset_mm=company.tn_label_zpl_offset_mm or 0)
+                zpl, dpi=int(company.tn_label_zpl_dpi or 203), offset_mm=company.tn_label_zpl_offset_mm or 0,
+                left_mm=company.tn_label_zpl_left_mm or 0)
         try:
             zpl = label_zpl.pdf_to_zpl(
                 self._lightdata_label_pdf(),
@@ -148,6 +149,7 @@ class SaleOrder(models.Model):
                 width_mm=company.tn_label_zpl_width_mm or 100,
                 height_mm=company.tn_label_zpl_height_mm or 150,
                 offset_mm=company.tn_label_zpl_offset_mm or 0,
+                left_mm=company.tn_label_zpl_left_mm or 0,
             )
         except label_zpl.ZplError as e:
             raise UserError(_('Etiqueta LightData de %s: %s') % (self.name, e)) from e
