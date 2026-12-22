@@ -120,6 +120,19 @@ class TestTnHubClient(HttpCase):
             self.Hub._cron_hub_sync()
         p.assert_not_called()
 
+    def test_08_pricelist_checked_before_connect(self):
+        company = self.env['res.company'].create({'name': 'Sin listas SA'})
+        self.env['product.pricelist'].search([('company_id', '=', False)]).write({'company_id': self.env.company.id})
+        if HOLDER == 'res.company':
+            holder = company
+        else:
+            holder = self.env['tn.store'].sudo().create({'name': 'Sin lista', 'company_id': company.id})
+        with self.assertRaises(UserError):
+            self.Hub._hub_action_connect(holder)
+        self.assertFalse(self.Hub._hub_pop_target())
+        self.env['product.pricelist'].create({'name': 'Lista propia', 'company_id': company.id})
+        self.assertTrue(self.Hub._hub_action_connect(holder)['url'])
+
     def test_07_finish_route(self):
         holder = self._holder()
         self.authenticate('admin', 'admin')
