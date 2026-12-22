@@ -65,6 +65,9 @@ class TnHub(models.AbstractModel):
         """Recuerda qué registro inició la conexión y abre la autorización."""
         self._check_admin()
         holder.ensure_one()
+        if not holder.sudo().tn_pricelist_id:
+            # Se valida antes de ir a Tienda Nube: después ya no hay vuelta atrás sin re-autorizar.
+            self._hub_default_pricelist(holder)
         connect_url = self._hub_connect_url()
         self.env['ir.config_parameter'].sudo().set_param(
             PARAM_TARGET % self.env.uid, '%s|%s' % (holder.id, int(time.time())))
