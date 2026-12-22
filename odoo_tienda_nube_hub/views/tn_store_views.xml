@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<odoo>
+    <record id="view_tn_store_form_hub" model="ir.ui.view">
+        <field name="name">tn.store.form.hub</field>
+        <field name="model">tn.store</field>
+        <field name="inherit_id" ref="odoo_tienda_nube.view_tn_store_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//header" position="inside">
+                <button name="action_tn_hub_connect" type="object" string="Conectar con Tienda Nube"
+                        groups="base.group_system"
+                        confirm="Se abre Tienda Nube para autorizar la app. Si esta tienda ya tenía un token, el anterior deja de funcionar y se reemplaza por el nuevo. ¿Seguir?"/>
+                <button name="action_tn_hub_sync" type="object" string="Traer token de la central"
+                        groups="base.group_system"/>
+            </xpath>
+        </field>
+    </record>
+</odoo>

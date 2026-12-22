@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="res_config_settings_view_tn_hub" model="ir.ui.view">
+        <field name="name">res.config.settings.tn.hub</field>
+        <field name="model">res.config.settings</field>
+        <field name="inherit_id" ref="base_setup.res_config_settings_view_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//form" position="inside">
+                <app string="Tienda Nube" name="odoo_tienda_nube_hub" groups="base.group_system">
+                    <block title="Central Hitofusion"
+                           help="Datos para conectar las tiendas con la app de Hitofusion sin pegar el token a mano.">
+                        <setting string="URL de la central">
+                            <field name="tn_hub_url" placeholder="https://..."/>
+                        </setting>
+                        <setting string="Código de instancia">
+                            <field name="tn_hub_code"/>
+                        </setting>
+                        <setting string="Clave">
+                            <field name="tn_hub_key" password="True"/>
+                        </setting>
+                        <setting string="Tokens">
+                            <button name="action_tn_hub_sync" type="object" string="Traer tokens de la central"
+                                    class="btn-link" icon="oi-arrow-right"/>
+                        </setting>
+                    </block>
+                </app>
+            </xpath>
+        </field>
+    </record>
+</odoo>
