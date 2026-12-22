@@ -114,6 +114,53 @@ odoo_tienda_nube/
 
 ---
 
+## Conectar con la app de Tienda Nube (central Hitofusion)
+
+Hay dos cosas distintas que se instalan en lugares distintos:
+
+| Qué | Dónde se instala | Quién lo hace |
+|---|---|---|
+| **App "Odoo Hitofusion"** (App ID 30199) | En la **tienda**, desde Tienda Nube (Tienda de Aplicaciones o link de autorización) | El comerciante, con su usuario de Tienda Nube |
+| **Módulos** (`odoo_tienda_nube`, `odoo_tienda_nube_hub`, …) | En el **Odoo** del cliente | Hitofusion |
+
+Instalar la app en la tienda es lo que genera el **token** de acceso a la API. Hasta ahora ese token se copiaba a mano en Odoo. Con el módulo **`odoo_tienda_nube_hub`** llega solo, a través de la **central**: la instancia Hitofusion (`https://www.hitofusion.com`, módulos `tiendanube_connector` y `tiendanube_connector_hub` del repo `hito2025`). La central es la única URL de redirección que tiene la app en Tienda Nube, y reparte cada token al Odoo que corresponde.
+
+### Cómo se conecta una tienda
+
+**A. Desde Odoo (recomendado).** En la pestaña **Tienda Nube** de la compañía (Ajustes → Compañías) → **Conectar con Tienda Nube**:
+
+1. Odoo abre la central con un link firmado, y la central manda al usuario a Tienda Nube.
+2. En Tienda Nube el comerciante **instala/autoriza la app en su tienda** (si ya estaba instalada, solo confirma).
+3. Tienda Nube vuelve a la central, que obtiene el token y vincula la tienda con este Odoo.
+4. La central devuelve al usuario a Odoo con un ticket de un solo uso; Odoo retira el token **de servidor a servidor** y lo guarda en la compañía junto con el ID de la tienda.
+
+**B. Desde la Tienda de Aplicaciones de Tienda Nube.** El comerciante instala la app en su tienda sin pasar por Odoo. La central guarda la tienda y su token. Cuando Hitofusion vincula esa tienda con la instancia del cliente (en la central: Tiendanube → Instancias Odoo), el Odoo del cliente la trae solo con el cron **"Tienda Nube: traer tokens de la central"** (cada 30 min) o con el botón **Traer token de la central**. La sincronización solo actualiza fichas que ya tienen ese ID de tienda: nunca crea ni pisa otras.
+
+```
+Odoo del cliente            Central Hitofusion                 Tienda Nube
+[Conectar con TN] ────────► /tiendanube/hub/connect ─────────► autorizar app en la tienda
+                            /tiendanube/oauth/callback ◄────── code + state
+/tiendanube_hub/finish ◄─── ticket (1 uso, 5 min)
+retira token ─────────────► /tiendanube/hub/claim (HMAC)
+```
+
+### Configuración en el Odoo del cliente
+
+1. Instalar **"Tienda Nube - Conexión por la central Hitofusion"** (`odoo_tienda_nube_hub`).
+2. **Ajustes → Tienda Nube → Central Hitofusion**: URL de la central (`https://www.hitofusion.com`), **código de instancia** y **clave**. Los da Hitofusion desde la central (Tiendanube → Instancias Odoo → *Ver datos de conexión*).
+3. Tocar **Conectar con Tienda Nube** en la pestaña **Tienda Nube** de la compañía (Ajustes → Compañías).
+
+### Cuidados
+
+- **Autorizar la app de nuevo invalida el token anterior.** Al tocar *Conectar* en una tienda que ya funciona, el token viejo deja de servir y se reemplaza por el nuevo (Odoo pide confirmación). No probar el flujo en tiendas de clientes en producción: usar una tienda demo.
+- Si la ficha no tiene lista de precios, se propone la primera de la compañía (el conector la exige apenas hay token); se puede cambiar después.
+- Nunca se pisa una ficha que tenga otro ID de tienda.
+- Los permisos (scopes) de la app se definen en el Portal de Socios: si cambian, todas las tiendas tienen que reinstalar la app.
+- El token cargado a mano sigue funcionando igual: el módulo es opcional.
+- **Lista de IPs permitidas:** la app tiene en el Portal de Socios una lista de IPs/rangos desde donde puede llamar a la API, con bloqueo activo. Cada Odoo.sh sale por una IP de Google Cloud que puede cambiar si mueven la instancia. Si una tienda empieza a recibir `403 Forbidden`, sacar la IP con `curl -4 https://api.ipify.org` desde el shell y agregar su rango (/16 o más chico) en el portal. El encabezado `X-Ip-Allowlist` de las respuestas dice `allowed`, `would-block` o `blocked`.
+
+---
+
 ## Uso típico
 
 - **Importar catálogo inicial**: wizards “Create All Categories/Products/Orders/Coupons in Odoo”.  
@@ -145,6 +192,7 @@ odoo_tienda_nube/
 
 - **Webhooks**: `POST /webhook_tn/<string:code_event>` – procesa eventos TN con deduplicación.  
 - **Imágenes**: `GET /ati_tn_product_template_ids/<int:id>` – devuelve la imagen del `product.product` (`image_1920`).
+- **Conexión por la central** (módulo `odoo_tienda_nube_hub`): `GET /tiendanube_hub/finish?ticket=…` – vuelta desde la central; requiere usuario administrador logueado.
 
 ---
 
@@ -153,6 +201,7 @@ odoo_tienda_nube/
 - **Stock no se actualiza**: revisar `location_id_tn` en cada almacén, flags de realtime/cron y permisos del token.  
 - **Precios incorrectos**: confirmar `tn_pricelist_id` y `tn_type_tax`.  
 - **Webhooks repetidos**: verificar que el emisor no reintente; el conector deduplica por ~3s.  
+- **`403 Forbidden` en todas las llamadas**: la IP del servidor no está en la lista de IPs permitidas de la app (ver *Conectar con la app de Tienda Nube → Cuidados*).
 - **Errores de API**: ver el menú de **Logs** (modelo `tn.log`) y el log del servidor Odoo.
 
 ---
