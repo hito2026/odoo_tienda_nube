@@ -221,36 +221,57 @@ def image_to_gfa(image):
     return '^GFA,%d,%d,%d,%s' % (total, total, bytes_per_row, ''.join(rows))
 
 
-def pdf_to_zpl(content, dpi=203, width_mm=100, height_mm=150, offset_mm=0, start_mm=0):
+def pdf_to_zpl(content, dpi=203, width_mm=100, height_mm=150, offset_mm=0, start_mm=0, left_mm=0):
     """ZPL (texto) con una etiqueta por página del PDF.
 
     La etiqueta va centrada; offset_mm la corre hacia abajo (positivo) o hacia arriba (negativo)
     sin salirse del papel. Con start_mm (papel troquelado) no se centra: arranca a esa distancia del
-    borde de arriba y, si no entra en lo que queda de papel, se achica."""
+    borde de arriba y, si no entra en lo que queda de papel, se achica. left_mm la corre a la derecha
+    (positivo) o a la izquierda (negativo), para compensar una impresora que no imprime centrada:
+    si se pasa del ancho se corta ese borde."""
     dpmm = _dots_per_mm(dpi)
     width_dots = int(round(width_mm * dpmm))
     height_dots = int(round(height_mm * dpmm))
     offset_dots = int(round((offset_mm or 0) * dpmm))
     start_dots = max(int(round((start_mm or 0) * dpmm)), 0)
+    left_dots = int(round((left_mm or 0) * dpmm))
     if start_dots >= height_dots:
         raise ZplError('El inicio de la etiqueta queda fuera del papel.')
     labels = []
     for image in _fit_pages(content, dpi, width_dots, height_dots - start_dots, width_dots > height_dots):
-        x = max((width_dots - image.width) // 2, 0)
+        x = max((width_dots - image.width) // 2 + left_dots, 0)
         room = max(height_dots - image.height, 0)
         y = start_dots or min(max(room // 2 + offset_dots, 0), room)
         labels.append('^XA^PW%d^LL%d^LH0,0^FO%d,%d%s^FS^XZ' % (
-            width_dots, height_dots, x, y, image_to_gfa(image)))
+            max(width_dots, x + image.width), height_dots, x, y, image_to_gfa(image)))
     return '\n'.join(labels) + '\n'
 
 
-def shift_zpl(zpl, dpi=203, offset_mm=0):
-    """Corre hacia abajo un ZPL ya armado (p. ej. el de un transportista): agrega ^LH al principio
-    de cada etiqueta y alarga ^LL lo mismo. Solo hacia abajo (^LH no admite negativos)."""
-    offset_dots = int(round((offset_mm or 0) * _dots_per_mm(dpi)))
-    if offset_dots <= 0:
+def shift_zpl(zpl, dpi=203, offset_mm=0, left_mm=0):
+    """Corre un ZPL ya armado (p. ej. el de un transportista): hacia abajo offset_mm y hacia la derecha
+    left_mm, con ^LH al principio de cada etiqueta, y alarga ^LL / ^PW lo mismo para que no se corte.
+    Solo hacia abajo y a la derecha (^LH no admite negativos)."""
+    dpmm = _dots_per_mm(dpi)
+    top_dots = max(int(round((offset_mm or 0) * dpmm)), 0)
+    left_dots = max(int(round((left_mm or 0) * dpmm)), 0)
+    if not top_dots and not left_dots:
         return zpl
     text = zpl.decode() if isinstance(zpl, bytes) else zpl
-    text = re.sub(r'\^LL(\d+)', lambda m: '^LL%d' % (int(m.group(1)) + offset_dots), text)
-    text = text.replace('^XA', '^XA^LH0,%d' % offset_dots)
+
+    def _home(match):
+        x, y = (int(v or 0) for v in (match.group(1), match.group(2)))
+        return '^LH%d,%d' % (x + left_dots, y + top_dots)
+
+    if top_dots:
+        text = re.sub(r'\^LL\s*(\d+)', lambda m: '^LL%d' % (int(m.group(1)) + top_dots), text)
+    if left_dots:
+        text = re.sub(r'\^PW\s*(\d+)', lambda m: '^PW%d' % (int(m.group(1)) + left_dots), text)
+    labels = text.split('^XA')
+    for i, label in enumerate(labels[1:], 1):
+        if re.search(r'\^LH\s*\d*\s*,\s*\d*', label):
+            # La etiqueta ya trae su ^LH: se le suma el corrimiento en vez de agregar otro
+            labels[i] = re.sub(r'\^LH\s*(\d*)\s*,\s*(\d*)', _home, label)
+        else:
+            labels[i] = '^LH%d,%d%s' % (left_dots, top_dots, label)
+    text = '^XA'.join(labels)
     return text.encode() if isinstance(zpl, bytes) else text

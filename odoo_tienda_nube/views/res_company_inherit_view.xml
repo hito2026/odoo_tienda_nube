@@ -41,6 +41,7 @@
                                 <field name="tn_label_zpl_height_mm" class="oe_inline"/> mm
                             </div>
                             <field name="tn_label_zpl_offset_mm"/>
+                            <field name="tn_label_zpl_left_mm"/>
                             <field name="tn_label_zpl_start_mm"/>
                             <div colspan="2" class="text-muted">
                                 Papel troquelado: en <b>Inicio de etiqueta</b> poné los mm desde el borde de arriba hasta el corte.

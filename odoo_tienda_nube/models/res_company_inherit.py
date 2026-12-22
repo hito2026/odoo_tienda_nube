@@ -64,6 +64,11 @@ class TiendaNubeResCompanyInherit(models.Model):
         'Desplazamiento vertical (mm)', default=0,
         help="La etiqueta ZPL sale centrada en el papel. Positivo la baja, negativo la sube (en mm). "
              "Nunca se sale del papel: si no hay lugar queda pegada al borde.")
+    tn_label_zpl_left_mm = fields.Integer(
+        'Desplazamiento horizontal (mm)', default=0,
+        help="Corre la etiqueta ZPL a la derecha (positivo) o a la izquierda (negativo), en mm, para "
+             "compensar una impresora que corta un costado. Las etiquetas que ya vienen en ZPL del "
+             "transportista (p. ej. LightData) solo se pueden correr a la derecha.")
     tn_label_zpl_start_mm = fields.Integer(
         'Inicio de etiqueta (mm)', default=0,
         help="Para papel troquelado: distancia en mm desde el borde de arriba hasta el troquel. Las etiquetas ZPL "
