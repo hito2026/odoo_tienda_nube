@@ -1,0 +1,23 @@
+# Tienda Nube - Conexión por la central Hitofusion (`odoo_tienda_nube_hub`)
+
+Conecta la tienda de Tienda Nube con este Odoo **sin copiar el token a mano**, usando la app "Odoo Hitofusion" y la central de Hitofusion. No modifica el conector: si no se usa, el token cargado a mano sigue funcionando igual.
+
+## Qué agrega
+
+- **Ajustes → Tienda Nube → Central Hitofusion**: URL de la central, código de instancia, clave y botón *Traer tokens de la central*.
+- Botón **Conectar con Tienda Nube** y **Traer token de la central** en la pestaña **Tienda Nube** de la compañía (Ajustes → Compañías).
+- Ruta `GET /tiendanube_hub/finish?ticket=…` (usuario administrador): retira el token de la central y lo guarda en la compañía.
+- Cron **Tienda Nube: traer tokens de la central** (cada 30 min): trae tokens nuevos, por ejemplo si la app se reinstaló desde la Tienda de Aplicaciones. Sin configuración no hace nada.
+
+## Seguridad
+
+- Este Odoo nunca ve el `client_secret` de la app: solo recibe el token de sus tiendas.
+- El token no pasa por el navegador: el navegador lleva un ticket de un solo uso (5 min) y el token se retira de servidor a servidor.
+- Las llamadas a la central van firmadas con HMAC-SHA256 usando la clave de la instancia (`X-TN-Hub-Instance`, `X-TN-Hub-Timestamp`, `X-TN-Hub-Signature` sobre `timestamp + "." + body`), con 5 minutos de validez.
+- Nunca se pisa una ficha con otro ID de tienda; la sincronización no crea fichas.
+
+## Cuidado
+
+Autorizar la app otra vez en una tienda **invalida el token anterior**. Probar con una tienda demo, nunca con la de un cliente en producción.
+
+Ver la sección *Conectar con la app de Tienda Nube* del README del repositorio para el flujo completo.
