@@ -69,6 +69,10 @@
                 <separator/>
                 <filter string="TN: Andreani" name="filter_tn_andreani"
                         domain="['|', ('sale_id.shipping_option_code_tn', 'ilike', 'andreani'), ('sale_id.shipping_option_tn', 'ilike', 'andreani')]"/>
+                <filter string="TN: E-Pick" name="filter_tn_epick"
+                        domain="['|', ('sale_id.shipping_option_code_tn', 'ilike', 'e-pick'), ('sale_id.shipping_option_tn', 'ilike', 'e-pick')]"/>
+                <filter string="TN: Envío Nube (Andreani, E-Pick…)" name="filter_tn_envio_nube"
+                        domain="[('sale_id.shipping_option_code_tn', '=like', 'ne-%')]"/>
                 <separator/>
             </xpath>
         </field>
