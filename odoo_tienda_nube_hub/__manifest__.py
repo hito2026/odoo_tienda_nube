@@ -2,7 +2,7 @@
     "name": "Tienda Nube - Conexión por la central Hitofusion",
     "summary": "Conecta la tienda con la app de Hitofusion (OAuth) sin pegar el token a mano",
     "category": "Sale",
-    "version": "19.0.1.0.1",
+    "version": "19.0.1.1.0",
     "author": "Hitofusion",
     "website": "https://www.hitofusion.com",
     "license": "LGPL-3",
