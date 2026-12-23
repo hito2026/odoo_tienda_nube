@@ -147,3 +147,43 @@ class TestTnHubClient(HttpCase):
             r = self.url_open('/tiendanube_hub/finish?ticket=T', allow_redirects=False)
         self.assertEqual(r.status_code, 400)
         self.assertIn('invalid_ticket', r.text)
+
+    def test_09_suspend_and_reactivate(self):
+        Model = self.env[HOLDER]
+        # que esta sea la única tienda conectada de la base
+        Model.sudo().with_context(active_test=False).search([('tiendanube_id', '!=', False)]).write(
+            {'tiendanube_id': False, 'tiendanube_access_token': False})
+        holder = self._holder('950', 'tok-950')
+        self.assertFalse(Model._tn_sync_disabled())
+        suspended = _resp({'stores': [dict(store_id='950', access_token=False, name='Tienda 950',
+                                           scope='', active=True, status='suspended')]})
+        with patch(POST, return_value=suspended):
+            self.Hub._hub_sync()
+        holder.invalidate_recordset()
+        self.assertTrue(holder.tn_hub_suspended)
+        self.assertTrue(holder.tn_hub_suspended_at)
+        self.assertFalse(holder.sudo().tiendanube_access_token)
+        with self.assertRaisesRegex(UserError, 'suspendida'):
+            holder.get_headers_tn()
+        # todas las tiendas conectadas están suspendidas: se corta también lo global
+        self.assertTrue(Model._tn_sync_disabled())
+        self._assert_suspended_skipped(holder)
+        # conectar de nuevo una tienda suspendida no trae el token
+        self.Hub._hub_action_connect(holder)
+        with patch(POST, return_value=suspended), self.assertRaisesRegex(UserError, 'suspendida'):
+            self.Hub._hub_finish('TICKET')
+        # reactivada: vuelve el token
+        with patch(POST, return_value=_resp({'stores': [dict(store_id='950', access_token='tok-950', name='Tienda 950',
+                                                             scope='', active=True, status='active')]})):
+            updated = self.Hub._hub_sync()
+        holder.invalidate_recordset()
+        self.assertIn(holder, updated)
+        self.assertFalse(holder.tn_hub_suspended)
+        self.assertEqual(holder.sudo().tiendanube_access_token, 'tok-950')
+        self.assertFalse(Model._tn_sync_disabled())
+
+    def _assert_suspended_skipped(self, holder):
+        # los crons de 17/18 recorren compañías con token
+        self.assertNotIn(holder, self.env['res.company'].search([('tiendanube_access_token', '!=', False)]))
+        # stock en tiempo real: no tira error (sin almacenes TN, sin suspensión sí lo haría)
+        self.assertIsNone(holder.update_product_stock_tn(self.env['product.product'], []))
