@@ -12,6 +12,14 @@
                 <button name="action_tn_hub_sync" type="object" string="Traer token de la central"
                         groups="base.group_system" class="btn-link"/>
             </xpath>
+            <xpath expr="//button[@name='action_test_connection_tn']" position="before">
+                <field name="tn_hub_suspended" invisible="1"/>
+                <div class="alert alert-danger" role="alert" invisible="not tn_hub_suspended">
+                    Hitofusion suspendió la conexión con Tienda Nube desde el
+                    <field name="tn_hub_suspended_at" readonly="1" class="oe_inline"/>: no se sincronizan pedidos,
+                    stock ni precios. Para reactivarla escribí a soporte@hitofusion.com.
+                </div>
+            </xpath>
         </field>
     </record>
 </odoo>

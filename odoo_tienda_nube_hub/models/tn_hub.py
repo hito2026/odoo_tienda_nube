@@ -7,7 +7,7 @@ from urllib.parse import urlencode
 
 import requests
 
-from odoo import _, api, models
+from odoo import _, api, fields, models
 from odoo.exceptions import UserError
 
 _logger = logging.getLogger(__name__)
@@ -158,6 +158,9 @@ class TnHub(models.AbstractModel):
         Devuelve (ficha, cambió)."""
         store_id = str(data.get('store_id') or '')
         token = data.get('access_token')
+        if store_id and data.get('status') == 'suspended':
+            holder = self._hub_find_holder(store_id)
+            return holder, bool(holder) and self._hub_suspend(holder)
         if not store_id or not token:
             return self.env[HOLDER_MODEL], False
         holder = self._hub_find_holder(store_id)
@@ -173,9 +176,10 @@ class TnHub(models.AbstractModel):
                 return holder, False
             holder = self._hub_new_holder(data)
         holder = holder.sudo()
-        changed = holder.tiendanube_id != store_id or holder.tiendanube_access_token != token
+        changed = (holder.tiendanube_id != store_id or holder.tiendanube_access_token != token
+                   or holder.tn_hub_suspended)
         if changed:
-            vals = {'tiendanube_id': store_id, 'tiendanube_access_token': token}
+            vals = {'tiendanube_id': store_id, 'tiendanube_access_token': token, 'tn_hub_suspended': False}
             if not holder.tn_pricelist_id:
                 # El conector exige lista de precios apenas hay token: se propone una y se puede cambiar.
                 vals['tn_pricelist_id'] = self._hub_default_pricelist(holder).id
@@ -184,12 +188,32 @@ class TnHub(models.AbstractModel):
         return holder, changed
 
     @api.model
+    def _hub_suspend(self, holder):
+        """Suspensión pedida por la central (falta de pago): se borra el token y se corta la sincronización."""
+        holder = holder.sudo()
+        if holder.tn_hub_suspended and not holder.tiendanube_access_token:
+            return False
+        holder.write({
+            'tn_hub_suspended': True,
+            'tn_hub_suspended_at': fields.Datetime.now(),
+            'tiendanube_access_token': False,
+        })
+        _logger.warning('TN hub: tienda %s suspendida por la central (%s %s)', holder.tiendanube_id, holder._name, holder.id)
+        if hasattr(holder, 'message_post'):
+            holder.message_post(body=_('Hitofusion suspendió la conexión con Tienda Nube. '
+                                       'La sincronización queda frenada hasta que se reactive.'))
+        return True
+
+    @api.model
     def _hub_finish(self, ticket):
         self._check_admin()
         target = self._hub_pop_target()
         stores = self._hub_claim({'ticket': ticket})
         if not stores:
             raise UserError(_('La central no devolvió ninguna tienda.'))
+        if stores[0].get('status') == 'suspended':
+            raise UserError(_('La tienda %s está suspendida por Hitofusion. Comunicate con soporte@hitofusion.com.')
+                            % stores[0].get('name', stores[0].get('store_id')))
         holder, _changed = self._hub_apply(stores[0], target=target, allow_create=True)
         return holder
 
@@ -222,7 +246,7 @@ class TnHub(models.AbstractModel):
             'tag': 'display_notification',
             'params': {
                 'title': _('Central de Tienda Nube'),
-                'message': _('Tokens actualizados: %s') % (', '.join(updated.mapped('display_name')) or _('ninguno')),
+                'message': _('Tiendas actualizadas: %s') % (', '.join(updated.mapped('display_name')) or _('ninguno')),
                 'type': 'success' if updated else 'info',
                 'sticky': False,
             },
