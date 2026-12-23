@@ -11,6 +11,8 @@ from odoo.http import request
 
 _logger = logging.getLogger(__name__)
 CORS = '*'
+# Segundos tras los que un lock de webhook 'En uso' se considera colgado
+WEBHOOK_LOCK_TIMEOUT = 300
 
 class TiendaNubeWebHook(http.Controller):
 
@@ -23,6 +25,23 @@ class TiendaNubeWebHook(http.Controller):
         if webhook_received and (odoo.fields.Datetime.now() - webhook_received.create_date).seconds < 3:
             return True
         return False
+
+    def _webhook_lock_busy(self, lock_name):
+        """True si otro webhook se está procesando.
+
+        El lock se libera en el finally, pero si el proceso muere a mitad (reinicio, deploy,
+        límite de memoria) queda 'En uso' y rebotaría todos los webhooks con 429 para siempre.
+        Pasado WEBHOOK_LOCK_TIMEOUT desde que se tomó se considera vencido y se vuelve a tomar."""
+        param = request.env['ir.config_parameter'].sudo().search([('key', '=', lock_name)], limit=1)
+        if not param or param.value != 'En uso':
+            return False
+        age = (odoo.fields.Datetime.now() - param.write_date).total_seconds()
+        if age > WEBHOOK_LOCK_TIMEOUT:
+            _logger.warning('[TN] Lock de webhooks vencido (tomado hace %d s): se vuelve a tomar', age)
+            # set_param no escribe si el valor no cambia: renovamos la fecha a mano
+            param.write({'value': 'En uso'})
+            return False
+        return True
 
     #Controller para descargar adjuntos
     @http.route('/webhook_tn/<string:code_event>', auth='public', cors=CORS, csrf=False)
@@ -38,7 +57,7 @@ class TiendaNubeWebHook(http.Controller):
 
         # Verificación de locking
         lock_name = 'webhook_processing'
-        if request.env['ir.config_parameter'].sudo().get_param(lock_name) == 'En uso':
+        if self._webhook_lock_busy(lock_name):
             return request.make_response(
                 json.dumps({"mensaje": "Otra solicitud está en proceso"}),
                 headers={'Content-Type': 'application/json'},
