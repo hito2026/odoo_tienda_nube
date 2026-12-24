@@ -4,6 +4,7 @@ import re
 import requests
 import base64
 import traceback
+import unicodedata
 
 from datetime import datetime
 from markupsafe import Markup
@@ -16,6 +17,27 @@ from odoo.tools import email_normalize
 TN_EMPTY_VALUES = ('', 'none', 'null')
 
 _logger = logging.getLogger(__name__)
+
+# Nombres de provincia que manda Tienda Nube y no coinciden con los de Odoo, por pais y
+# normalizados (sin tildes, minusculas). El valor es el codigo de la provincia en Odoo.
+TN_STATE_ALIASES = {
+    'AR': {
+        'capital federal': 'C',
+        'caba': 'C',
+        'ciudad de buenos aires': 'C',
+        'ciudad autonoma de buenos aires': 'C',
+        'provincia de buenos aires': 'B',
+        'gba': 'B',
+        'tierra del fuego': 'V',
+        'tierra del fuego, antartida e islas del atlantico sur': 'V',
+    },
+}
+
+
+def _tn_normalize_text(value):
+    value = unicodedata.normalize('NFKD', value or '')
+    value = ''.join(c for c in value if not unicodedata.combining(c))
+    return ' '.join(value.lower().replace('.', ' ').split())
 
 class SaleOrderTiendaNubeInherit(models.Model):
     _inherit = "sale.order"
@@ -206,12 +228,7 @@ class SaleOrderTiendaNubeInherit(models.Model):
             street_parts.append(order['billing_number'])
         street = ' '.join(filter(None, street_parts)) or False
         country = self.env['res.country'].search([('code', '=', order.get('billing_country'))], limit=1)
-        state = False
-        if order.get('billing_province') and country:
-            state = self.env['res.country.state'].search([
-                ('name', 'ilike', order['billing_province']),
-                ('country_id', '=', country.id),
-            ], limit=1)
+        state = self._tn_find_state(country, order.get('billing_province'))
         identification = self._tn_get_identification(order)
         # Tienda Nube puede mandar "customer": null (compras como invitado); en ese
         # caso usamos los datos de contacto de la orden en vez de romper.
@@ -346,6 +363,44 @@ class SaleOrderTiendaNubeInherit(models.Model):
         """Hook post creacion del contacto. Vacio en el conector generico."""
         return
 
+    def _tn_find_state(self, country, province):
+        """Provincia de Odoo para el nombre que manda TN. Compara sin tildes ni mayusculas,
+        con los alias de TN_STATE_ALIASES (TN manda "Capital Federal", Odoo la llama "Ciudad
+        Autonoma de Buenos Aires"). Si no hay una coincidencia clara devuelve vacio: es mejor
+        sin provincia que con la equivocada, porque define la jurisdiccion."""
+        State = self.env['res.country.state']
+        name = _tn_normalize_text(province)
+        if not country or not name:
+            return State
+        states = State.search([('country_id', '=', country.id)])
+        code = TN_STATE_ALIASES.get(country.code, {}).get(name)
+        if code:
+            found = states.filtered(lambda s: s.code == code)
+            if found:
+                return found[:1]
+        found = states.filtered(lambda s: _tn_normalize_text(s.name) == name)
+        if found:
+            # Mismo nombre repetido (p.ej. una "CORDOBA" creada a mano ademas de la de Odoo):
+            # se usa la original, la mas antigua.
+            return found.sorted('id')[:1]
+        found = states.filtered(lambda s: (s.code or '').lower() == name)
+        if len(found) == 1:
+            return found
+        _logger.info('[TN] Provincia "%s" sin equivalente claro en %s', province, country.code)
+        return State
+
+    def _tn_fill_partner_state(self, partner, order):
+        """Completa la provincia (y el pais) de un contacto que ya existia y no la tenia.
+        Nunca pisa una provincia cargada."""
+        if partner.state_id:
+            return
+        country = self.env['res.country'].search([('code', '=', order.get('billing_country'))], limit=1)
+        if partner.country_id and country and partner.country_id != country:
+            return
+        state = self._tn_find_state(country, order.get('billing_province'))
+        if state:
+            partner.sudo().write({'state_id': state.id, 'country_id': country.id})
+
     def _tn_post_find_partner(self, partner, order):
         """Hook sobre un contacto que YA existia y se reusa para esta orden.
 
@@ -353,9 +408,9 @@ class SaleOrderTiendaNubeInherit(models.Model):
         la responsabilidad frente a ARCA) no se completaban nunca en los contactos reusados,
         porque el unico enganche era el alta. Aca se completa lo que falte.
 
-        Vacio en el conector generico. Solo debe rellenar campos vacios, nunca pisar datos
-        ya cargados a mano."""
-        return
+        En el conector generico completa la provincia si falta. Solo debe rellenar campos
+        vacios, nunca pisar datos ya cargados a mano."""
+        self._tn_fill_partner_state(partner, order)
 
     def _tn_get_order_payload(self):
         """Payload de Tienda Nube guardado en la orden. Ojo: json_tn no es JSON, es el repr
