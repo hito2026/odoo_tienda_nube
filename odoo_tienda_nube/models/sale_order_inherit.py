@@ -423,6 +423,24 @@ class SaleOrderTiendaNubeInherit(models.Model):
         self.ensure_one()
         return not self.tn_missing_variant_ids
 
+    def _tn_refresh_payment_from_tn(self):
+        """Vuelve a leer el pedido de TN y guarda el JSON, sin tocar lineas ni estado: lo usa el
+        webhook order/paid cuando la orden ya no se puede reimportar. Los modulos que leen el
+        pago del JSON (p.ej. facturacion automatica) enganchan en _tn_after_payment_refresh."""
+        for order in self.filtered('id_tn'):
+            store = order._tn_store()
+            response = requests.get(store._tn_url("/orders/%s" % order.id_tn), headers=store.get_headers_tn(), timeout=30)
+            if response.status_code != 200:
+                _logger.warning('[TN] No se pudo leer el pedido %s para actualizar el pago: %s %s',
+                                order.id_tn, response.status_code, response.text[:200])
+                continue
+            order.json_tn = response.json()
+            order._tn_after_payment_refresh()
+
+    def _tn_after_payment_refresh(self):
+        """Punto de extension: el JSON de la orden se actualizo con el pago de TN."""
+        return True
+
     def _tn_needs_import(self):
         """Si hay que (re)armar el pedido desde TN: en borrador, salvo que le falten productos que
         siguen sin vincular (reimportarlo borraría lo que el usuario haya cargado a mano)."""
