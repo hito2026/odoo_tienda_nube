@@ -71,6 +71,12 @@ class TnStore(models.Model):
     tn_review_user_id = fields.Many2one(
         'res.users', 'Responsable de revisiones TN',
         help="Recibe una actividad por cada revisión nueva de Tienda Nube (Tienda Nube > Revisiones).")
+    tn_match_sku = fields.Boolean(
+        'Buscar por SKU los productos sin vincular', default=True,
+        help="Si una línea del pedido trae una variante de Tienda Nube que no está vinculada en esta "
+             "tienda (por ejemplo un producto de regalo publicado aparte), se usa el producto de Odoo "
+             "con esa referencia interna, siempre que haya uno solo. Si no hay o hay varios, la línea "
+             "queda como faltante.")
     tn_config_confirmation_sale = fields.Boolean('Confirmar venta', help="Si esta activo se confirma la venta al crear la orden de venta, sino se deja en estado borrador")
     tn_config_stock_realtime = fields.Boolean('Stock en tiempo real', help="Si esta activo se actualiza el stock en tiempo real, sino se actualiza cada 5 minutos")
     tn_pricelist_id = fields.Many2one('product.pricelist', string='Lista de Precios Tienda Nube', help="Lista de precios que se usara para los productos de esta tienda")
@@ -318,6 +324,32 @@ class TnStore(models.Model):
             ('store_id', '=', self.id), ('variant_id_tn', '=', str(variant_id_tn)),
         ], limit=1)
         return binding.product_id
+
+    def _tn_find_by_sku(self, sku):
+        """Producto de Odoo con referencia interna sku en la compañía de la tienda, si hay uno solo."""
+        self.ensure_one()
+        sku = (sku or '').strip()
+        if not sku or not self.tn_match_sku:
+            return self.env['product.product']
+        products = self.env['product.product'].sudo().search([
+            ('default_code', '=', sku),
+            ('company_id', 'in', [self.company_id.id, False]),
+        ], limit=2)
+        return products if len(products) == 1 else self.env['product.product']
+
+    def _tn_find_order_line_product(self, line):
+        """Producto de Odoo para una línea de pedido de TN: la variante vinculada en esta tienda y,
+        si no hay vínculo, el producto con el mismo SKU (ver tn_match_sku).
+
+        Devuelve (producto, por_sku). No crea el vínculo: la variante de TN puede ser otra
+        publicación del mismo artículo (p. ej. el regalo de una promo) y el producto ya puede
+        estar vinculado a su publicación normal, que es única por tienda."""
+        self.ensure_one()
+        product = self._tn_find_variant(line.get('variant_id'))
+        if product:
+            return product, False
+        product = self._tn_find_by_sku(line.get('sku'))
+        return product, bool(product)
 
     def _tn_find_categories(self, tn_ids):
         self.ensure_one()
