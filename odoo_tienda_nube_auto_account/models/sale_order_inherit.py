@@ -36,6 +36,29 @@ class SaleOrderTnAutoAccount(models.Model):
             order._tn_try_auto_confirm_from_payment()
         return res
 
+    def _tn_after_payment_refresh(self):
+        """Pago informado por TN sobre una orden ya confirmada: se actualiza el estado de pago
+        y, si la entrega que dispara la facturacion ya se valido y la venta no tiene factura, se
+        factura y cobra como se hubiera hecho al validarla."""
+        res = super()._tn_after_payment_refresh()
+        for order in self:
+            previous = order.payment_status_tn
+            order._tn_refresh_payment_data_from_json()
+            if order.payment_status_tn != previous:
+                order._tn_log(
+                    level="info",
+                    title="Pago actualizado desde Tienda Nube",
+                    message="Estado de pago TN: %s -> %s." % (previous or "", order.payment_status_tn or ""),
+                )
+            if order.state != "sale" or not order._tn_is_paid_or_authorized():
+                continue
+            if order.invoice_ids.filtered(lambda m: m.move_type == "out_invoice" and m.state != "cancel"):
+                continue
+            done = order.picking_ids.filtered(lambda p: p.state == "done")
+            if any(picking._tn_should_trigger_auto_flow(order) for picking in done):
+                order._tn_run_auto_billing_and_payment()
+        return res
+
     def _tn_try_auto_confirm_from_payment(self):
         for order in self:
             if order.state != "draft" or not order.id_tn:
@@ -320,7 +343,7 @@ class SaleOrderTnAutoAccount(models.Model):
                 ("partner_id", "=", invoice.partner_id.id),
                 ("journal_id", "=", journal.id),
                 ("payment_type", "=", "inbound"),
-                ("ref", "=", ref),
+                (self._tn_payment_memo_field(), "=", ref),
             ]
         )
         for payment in candidates:
@@ -393,7 +416,7 @@ class SaleOrderTnAutoAccount(models.Model):
             "date": self.payment_date_tn or fields.Date.context_today(self),
             "journal_id": journal.id,
             "payment_method_line_id": payment_method_line.id,
-            "ref": ref,
+            self._tn_payment_memo_field(): ref,
             "company_id": self.company_id.id,
         }
 
@@ -440,6 +463,10 @@ class SaleOrderTnAutoAccount(models.Model):
                 error_tn=str(err),
             )
             return False
+
+    def _tn_payment_memo_field(self):
+        """Campo de referencia del pago: `memo` desde Odoo 18, `ref` en versiones previas."""
+        return "memo" if "memo" in self.env["account.payment"]._fields else "ref"
 
     def _tn_run_auto_billing_and_payment(self):
         for order in self:

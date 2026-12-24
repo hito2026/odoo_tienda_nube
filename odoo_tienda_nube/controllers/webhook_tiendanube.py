@@ -197,6 +197,10 @@ class TiendaNubeWebHook(http.Controller):
                         order = request.env['sale.order'].with_company(company_id).sudo()._tn_find_or_create(data['id'])
                         if order._tn_needs_import():
                             order.sudo().with_company(company_id).create_order_from_tn()
+                        elif order.state != 'cancel':
+                            # Ya confirmada (o en borrador con productos sin vincular): no se
+                            # reimporta, pero hay que tomar el pago nuevo.
+                            order.sudo().with_company(company_id)._tn_refresh_payment_from_tn()
                         exitoso = True
 
                     #order/cancelled
