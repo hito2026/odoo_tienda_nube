@@ -1,5 +1,12 @@
 # Changelog — Tienda Nube ⇆ Odoo Connector
 
+## [19.0.0.20.0] - 2026-12-24
+### Fixed
+- Pedidos con productos de regalo de una promoción de Tienda Nube: el regalo se publica en TN como otro producto (otra variante, mismo SKU) y llega con precio en null, así que la línea se descartaba y el pedido quedaba incompleto. Ahora, si la variante no está vinculada en la tienda, se toma el producto de Odoo con ese SKU (si hay uno solo) y el precio nulo se toma como 0. Queda una nota en la venta con las líneas tomadas por SKU. No se crea el vínculo, para no desvincular la publicación normal del producto.
+- Los pedidos que quedaron en presupuesto por esa línea se vuelven a armar y confirmar solos (revisión de pedidos incompletos).
+### Added
+- Tienda > Ventas: "Buscar por SKU los productos sin vincular" (activo por defecto) para apagar esa búsqueda.
+
 ## [19.0.0.14.0] - 2026-12-21
 ### Added
 - Tienda Nube > Revisiones: panel con lo que el usuario tiene que revisar (pedidos con productos sin vincular, errores de sincronización de stock y precios, configuración de pagos, envíos y etiquetas, contactos). Una revisión por problema con contador, link al registro y actividad al "Responsable de revisiones TN" (Tienda > Ventas). Se cierran solas cuando el problema se resuelve (cron cada hora) y se reabren si vuelve a pasar. Al actualizar se cargan los avisos del log de los últimos 30 días.

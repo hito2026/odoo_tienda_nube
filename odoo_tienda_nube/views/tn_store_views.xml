@@ -24,6 +24,7 @@
                         </group>
                         <group string="Ventas">
                             <field name="tn_config_confirmation_sale"/>
+                            <field name="tn_match_sku"/>
                             <field name="tn_review_user_id"/>
                             <field name="order_name_prefix"/>
                             <field name="team_id" options="{'no_create': True}"/>

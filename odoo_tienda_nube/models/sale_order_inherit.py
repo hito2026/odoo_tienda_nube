@@ -432,7 +432,14 @@ class SaleOrderTiendaNubeInherit(models.Model):
         if not self.tn_missing_variant_ids:
             return True
         store = self._tn_store()
-        return all(store._tn_find_variant(variant_id) for variant_id in self.tn_missing_variant_ids.split(','))
+        lines = {
+            str(line.get('variant_id')): line
+            for line in self._tn_get_order_payload().get('products') or []
+        }
+        return all(
+            store._tn_find_order_line_product(lines.get(variant_id) or {'variant_id': variant_id})[0]
+            for variant_id in self.tn_missing_variant_ids.split(',')
+        )
 
     @api.model
     def _tn_import_order(self, id_tn, store):
@@ -552,16 +559,21 @@ class SaleOrderTiendaNubeInherit(models.Model):
                 # Completamos lineas de la orden
                 missing_lines = []
                 missing_variant_ids = []
+                sku_lines = []
                 for line in order['products']:
-                    product = store._tn_find_variant(line['variant_id'])
+                    product, by_sku = store._tn_find_order_line_product(line)
 
                     if not product:
                         missing_lines.append("'%s' (TN id: %s)" % (line['name'], line['variant_id']))
                         missing_variant_ids.append(str(line['variant_id']))
                         continue
+                    if by_sku:
+                        sku_lines.append("'%s' (TN id: %s) → %s" % (
+                            line['name'], line['variant_id'], product.display_name))
                     #Verificamos si tenemos que quitar impuestos
+                    # (los regalos de promociones llegan con price en null)
                     price_unit = self._tn_price_unit_without_taxes(
-                        float(line['price']), self._tn_effective_taxes(product), product)
+                        float(line.get('price') or 0.0), self._tn_effective_taxes(product), product)
                     order_line = self.env['sale.order.line'].create({
                         'name': line['name'],
                         'order_id': self.id,
@@ -570,6 +582,11 @@ class SaleOrderTiendaNubeInherit(models.Model):
                         'price_unit': price_unit,
                     })
                     self._tn_apply_forced_taxes(order_line)
+                if sku_lines:
+                    _logger.info('[TN] Orden %s: productos tomados por SKU: %s', self.id_tn, ', '.join(sku_lines))
+                    self.message_post(body=Markup('%s<br/>%s') % (
+                        _('Productos de Tienda Nube sin vincular, tomados por SKU:'),
+                        Markup('<br/>').join(sku_lines)))
                 if missing_lines:
                     _logger.warning(
                         '[TN] Orden %s: productos no encontrados en Odoo: %s',
