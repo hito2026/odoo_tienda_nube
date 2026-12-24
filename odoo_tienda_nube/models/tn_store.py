@@ -9,6 +9,10 @@ import random
 
 _logger = logging.getLogger(__name__)
 
+# Una variante con precio igual o menor a este se considera sin precio cargado.
+TN_MIN_VALID_PRICE = 1
+TN_PLACEHOLDER_PRICE = 999999
+
 TN_API_URL = "https://api.tiendanube.com/v1/%s"
 
 
@@ -678,6 +682,12 @@ class TnStore(models.Model):
             price_tn = variant.lst_price
         if self.tn_type_tax == 'not_included':
             price_tn = variant.taxes_id._filter_taxes_by_company(self.company_id).compute_all(price_tn)['total_included']
+        if price_tn <= TN_MIN_VALID_PRICE:
+            # Sin precio cargado (precio de venta 1 y sin regla en la lista TN): no se publica
+            # a $1, se manda un precio que no se puede comprar hasta que carguen el real.
+            _logger.warning('[TN] %s sin precio (%s): se envía %s', variant.display_name, price_tn,
+                            TN_PLACEHOLDER_PRICE)
+            price_tn = TN_PLACEHOLDER_PRICE
         return price_tn
 
     def _tn_promo_by_variant(self, variants):
@@ -712,9 +722,9 @@ class TnStore(models.Model):
         return result
 
     def _tn_get_variant_promotional_price(self, variant, promo_map=None):
-        """Precio promocional para TN: None (null en el JSON) cuando no hay promo, para que TN la quite."""
+        """Precio promocional para TN. Sin promo se manda "": TN ignora null y deja la promo anterior."""
         promo_map = promo_map if promo_map is not None else self._tn_promo_by_variant(variant)
-        return promo_map.get(variant.id) or None
+        return promo_map.get(variant.id) or ''
 
     # Metodo de actualizacion desde Odoo a TN
     def update_product_tn(self, products):
@@ -1150,7 +1160,7 @@ class TnStore(models.Model):
             variants.append({
                 "values": values,
                 "price": price_tn,
-                "promotional_price": self._tn_get_variant_promotional_price(variant, promo_map),
+                "promotional_price": self._tn_get_variant_promotional_price(variant, promo_map) or None,
                 "weight": variant.peso_tn,
                 "width": variant.ancho_tn,
                 "height": variant.alto_tn,
