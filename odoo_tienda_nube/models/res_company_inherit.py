@@ -12,6 +12,10 @@ import time
 
 _logger = logging.getLogger(__name__)
 
+# Una variante con precio igual o menor a este se considera sin precio cargado.
+TN_MIN_VALID_PRICE = 1
+TN_PLACEHOLDER_PRICE = 999999
+
 class TiendaNubeResCompanyInherit(models.Model):
     _inherit = "res.company"
 
@@ -636,11 +640,17 @@ class TiendaNubeResCompanyInherit(models.Model):
             price_tn = variant.lst_price
         if self.tn_type_tax == 'not_included':
             price_tn = variant.taxes_id.compute_all(price_tn)['total_included']
+        if price_tn <= TN_MIN_VALID_PRICE:
+            # Sin precio cargado (precio de venta 1 y sin regla en la lista TN): no se publica
+            # a $1, se manda un precio que no se puede comprar hasta que carguen el real.
+            _logger.warning('[TN] %s sin precio (%s): se envía %s', variant.display_name, price_tn,
+                            TN_PLACEHOLDER_PRICE)
+            price_tn = TN_PLACEHOLDER_PRICE
         return price_tn
 
     def _tn_get_variant_promotional_price(self, variant):
-        """Precio promocional para TN: None (null en el JSON) cuando no hay promo, para que TN la quite."""
-        return variant.precio_promocional_tn or None
+        """Precio promocional para TN. Sin promo se manda "": TN ignora null y deja la promo anterior."""
+        return variant.precio_promocional_tn or ''
 
     def _tn_send_stock_price_batches(self, url, headers, batches, kind, label):
         """Manda los lotes a PATCH /products/stock-price. Un lote rechazado no corta los demás.
@@ -983,7 +993,7 @@ class TiendaNubeResCompanyInherit(models.Model):
             variants.append({
                 "values": values,
                 "price": price_tn,
-                "promotional_price": self._tn_get_variant_promotional_price(variant),
+                "promotional_price": self._tn_get_variant_promotional_price(variant) or None,
                 "weight": variant.peso_tn,
                 "width": variant.ancho_tn,
                 "height": variant.alto_tn,
