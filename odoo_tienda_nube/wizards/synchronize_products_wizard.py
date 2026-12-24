@@ -31,13 +31,14 @@ class SynchronizeProductsWizard(models.TransientModel):
         template.id_tn = id_tn
 
     def _tn_set_variant_id(self, variant, variant_id_tn):
-        variant.product_id_tn = variant_id_tn
+        # El asistente deja su propia nota en la plantilla
+        variant.with_context(tn_id_logged=True).product_id_tn = variant_id_tn
 
     def _tn_release_variant_id(self, variant_id_tn, keep_variant):
         """Desvincula el ID de variante TN de cualquier otra variante (archivadas incluidas)."""
         others = self.env['product.product'].with_context(active_test=False).search([
             ('product_id_tn', '=', variant_id_tn), ('id', '!=', keep_variant.id)])
-        others.write({'product_id_tn': False})
+        others.with_context(tn_id_logged=True).write({'product_id_tn': False})
         return others
 
     def _tn_release_archived_templates(self, id_tn, keep_template):
