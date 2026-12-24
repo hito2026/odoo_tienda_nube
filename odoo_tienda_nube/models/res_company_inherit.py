@@ -8,6 +8,10 @@ import random
 
 _logger = logging.getLogger(__name__)
 
+# Una variante con precio igual o menor a este se considera sin precio cargado.
+TN_MIN_VALID_PRICE = 1
+TN_PLACEHOLDER_PRICE = 999999
+
 class TiendaNubeResCompanyInherit(models.Model):
     _inherit = "res.company"
 
@@ -516,7 +520,7 @@ class TiendaNubeResCompanyInherit(models.Model):
                     "description": variant.product_tmpl_id.description_sale if self.update_product_tn_description and not grouped else None,
                     "published": variant.product_tmpl_id.mostrar_en_tienda_tn if self.update_product_tn_published and not grouped else None,
                     "free_shipping": variant.product_tmpl_id.envio_gratis_tn if self.update_product_tn_free_shipping and not grouped else None,
-                    "price": price_tn,
+                    "price": self._tn_safe_price(variant, price_tn),
                     "stock": stock_variant,
                 }
                 # Eliminar claves con valor None segun confirguracion de la empresa
@@ -535,6 +539,15 @@ class TiendaNubeResCompanyInherit(models.Model):
                 return
             # Actualizamos el stock en Tienda Nube
             self.update_product_stock_tn(product, location_id_tn)
+
+    def _tn_safe_price(self, variant, price_tn):
+        """Sin precio cargado (precio de venta 1 y sin regla en la lista TN) no se publica a $1:
+        se manda un precio que no se puede comprar hasta que carguen el real."""
+        if (price_tn or 0) <= TN_MIN_VALID_PRICE:
+            _logger.warning('[TN] %s sin precio (%s): se envía %s', variant.display_name, price_tn,
+                            TN_PLACEHOLDER_PRICE)
+            return TN_PLACEHOLDER_PRICE
+        return price_tn
 
     def _tn_send_stock_price_batches(self, url, headers, batches, kind, label):
         """Manda los lotes a PATCH /products/stock-price. Un lote rechazado no corta los demás.
@@ -654,7 +667,7 @@ class TiendaNubeResCompanyInherit(models.Model):
                 data = {
                     "promotional_price": variant.precio_promocional_tn,
                     "cost": variant.standard_price if variant.standard_price > 0 else None,
-                    "price": price_tn,
+                    "price": self._tn_safe_price(variant, price_tn),
                 }
                 response = requests.put(url, headers=headers, json=data)
                 if response.status_code != 200:
@@ -678,7 +691,7 @@ class TiendaNubeResCompanyInherit(models.Model):
 
                 data_variants.append({
                     'id': int(variant.product_id_tn),
-                    "price": price_tn,
+                    "price": self._tn_safe_price(variant, price_tn),
                 })
 
             if data_variants:
@@ -836,7 +849,7 @@ class TiendaNubeResCompanyInherit(models.Model):
             stock_variant = self._tn_compute_variant_stock(variant)
             variants.append({
                 "values": values,
-                "price": price_tn,
+                "price": self._tn_safe_price(variant, price_tn),
                 "promotional_price": variant.precio_promocional_tn,
                 "weight": variant.peso_tn,
                 "width": variant.ancho_tn,
