@@ -183,7 +183,25 @@ class TnReview(models.Model):
             return record.state in ('sale', 'done', 'cancel') or not record.tn_missing_variant_ids
         if self.rule == 'order_import':
             return bool(record) and record.state != 'draft'
+        if self.rule == 'variant_id_duplicate':
+            id_tn = self.key.split(':', 1)[1]
+            return self.env['product.product'].sudo().search_count([('product_id_tn', '=', id_tn)]) < 2
         return False
+
+    @api.model
+    def _tn_check_duplicate_variant_id(self, id_tn):
+        """Revisión 'variant_id_duplicate:<id>' si hay más de una variante activa con ese ID de Tienda Nube."""
+        key = 'variant_id_duplicate:%s' % id_tn
+        variants = self.env['product.product'].sudo().search([('product_id_tn', '=', id_tn)])
+        if len(variants) < 2:
+            self._tn_resolve(key, note=_('El ID %s quedó en una sola variante.') % id_tn)
+            return self.browse()
+        return self._tn_raise(
+            key, _('ID de variante %s repetido') % id_tn, review_type='product', record=variants[-1:],
+            rule='variant_id_duplicate', company=variants[-1:].company_id or self.env.company,
+            message=_('El ID de Tienda Nube %(id)s está en %(count)s variantes: %(names)s. Las ventas con ese ID '
+                      'se vinculan con una sola. Dejalo solo en la variante que corresponde.',
+                      id=id_tn, count=len(variants), names=', '.join(variants.mapped('display_name'))))
 
     def _tn_record(self):
         self.ensure_one()
