@@ -29,6 +29,16 @@ class ResCompanyTnAutoAccount(models.Model):
         help="Si se configura, las facturas automaticas TN se crean con este diario.",
     )
 
+    tn_auto_invoice_pickup_at_pack = fields.Boolean(
+        string="Facturar retiros en el local al validar el PACK",
+        help=(
+            "Solo para pedidos con retiro en el local: se factura y cobra al validar el paso "
+            "anterior a la OUT (PACK, o PICK en rutas de dos pasos), mientras el paquete espera "
+            "en la estanteria. Si el pedido no esta pagado en Tienda Nube no se factura ahi: "
+            "sigue la regla general al validar la OUT. Los envios no cambian."
+        ),
+    )
+
     def _compute_tn_auto_invoice_trigger(self):
         params = self.env["ir.config_parameter"].sudo()
         for company in self:

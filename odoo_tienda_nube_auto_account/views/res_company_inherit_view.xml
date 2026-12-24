@@ -8,6 +8,7 @@
             <xpath expr="//field[@name='tn_config_confirmation_sale']" position="after">
                 <separator string="Facturacion y Pagos Automaticos TN"/>
                 <field name="tn_auto_invoice_trigger" widget="radio"/>
+                <field name="tn_auto_invoice_pickup_at_pack"/>
                 <field name="tn_invoice_journal_id"/>
             </xpath>
         </field>
