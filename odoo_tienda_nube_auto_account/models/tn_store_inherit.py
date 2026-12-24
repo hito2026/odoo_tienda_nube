@@ -18,6 +18,16 @@ class TnStoreAutoAccount(models.Model):
         ),
     )
 
+    tn_auto_invoice_pickup_at_pack = fields.Boolean(
+        string="Facturar retiros en el local al validar el PACK",
+        help=(
+            "Solo para pedidos con retiro en el local: se factura y cobra al validar el paso "
+            "anterior a la OUT (PACK, o PICK en rutas de dos pasos), mientras el paquete espera "
+            "en la estanteria. Si el pedido no esta pagado en Tienda Nube no se factura ahi: "
+            "sigue la regla general al validar la OUT. Los envios no cambian."
+        ),
+    )
+
     tn_auto_validate_picking = fields.Boolean(
         string="Validar remito automaticamente",
         help=(

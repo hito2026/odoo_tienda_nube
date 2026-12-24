@@ -10,6 +10,7 @@
                     <group>
                         <group>
                             <field name="tn_auto_invoice_trigger" widget="radio"/>
+                            <field name="tn_auto_invoice_pickup_at_pack"/>
                             <field name="tn_invoice_journal_id" options="{'no_create': True}"/>
                             <field name="tn_auto_validate_picking"/>
                             <field name="tn_auto_validate_without_stock" invisible="not tn_auto_validate_picking"/>

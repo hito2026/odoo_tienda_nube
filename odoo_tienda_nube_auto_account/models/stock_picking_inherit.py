@@ -5,8 +5,24 @@ from odoo.tools import float_compare
 class StockPickingTnAutoAccount(models.Model):
     _inherit = "stock.picking"
 
+    def _tn_is_step_before_out(self):
+        """Paso interno cuyo destino es la OUT (el PACK en 3 pasos, el PICK en 2)."""
+        self.ensure_one()
+        return self.picking_type_id.code == "internal" and any(
+            dest.picking_id.picking_type_id.code == "outgoing"
+            for dest in self.move_ids.move_dest_ids)
+
+    def _tn_pickup_invoice_at_pack(self, order):
+        """Retiro en el local con la opcion activa: se factura al validar el paso previo a la OUT."""
+        self.ensure_one()
+        return (order.tn_store_id.tn_auto_invoice_pickup_at_pack
+                and "pickup" in order.picking_ids.mapped("tn_delivery_type")
+                and self._tn_is_step_before_out())
+
     def _tn_should_trigger_auto_flow(self, order):
         self.ensure_one()
+        if self._tn_pickup_invoice_at_pack(order):
+            return True
 
         mode = order.tn_store_id.tn_auto_invoice_trigger or "out"
         is_outgoing = self.picking_type_id.code == "outgoing"
