@@ -343,7 +343,7 @@ class TnStore(models.Model):
         """Vincula la variante de Odoo con la variante variant_id_tn de esta tienda."""
         self.ensure_one()
         template_binding = self._tn_bind_template(variant.product_tmpl_id)
-        binding = variant._tn_variant_binding(self)
+        binding = variant._tn_variant_binding(self).with_context(tn_id_logged=True)
         vals = {'variant_id_tn': str(variant_id_tn)}
         if promo_sent is not None:
             vals['promotional_price_sent'] = promo_sent
@@ -351,7 +351,7 @@ class TnStore(models.Model):
             binding.write(vals)
         else:
             vals.update(store_id=self.id, product_id=variant.id, product_binding_id=template_binding.id)
-            binding = self.env['tn.product.variant.binding'].sudo().create(vals)
+            binding = self.env['tn.product.variant.binding'].sudo().with_context(tn_id_logged=True).create(vals)
         return binding
 
     def _tn_bound_variants(self, template):

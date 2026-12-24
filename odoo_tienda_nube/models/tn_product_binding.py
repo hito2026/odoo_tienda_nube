@@ -1,6 +1,12 @@
-from odoo import api, fields, models
-from odoo.exceptions import ValidationError
+import logging
+
+from markupsafe import Markup
+
+from odoo import _, api, fields, models
+from odoo.exceptions import UserError, ValidationError
 from odoo.tools import float_compare
+
+_logger = logging.getLogger(__name__)
 
 
 class TnProductBinding(models.Model):
@@ -128,6 +134,68 @@ class TnProductVariantBinding(models.Model):
         'Precio promocional enviado', readonly=True, digits='Product Price',
         help="Ultimo precio promocional enviado a (o recibido de) esta tienda. La actualizacion "
              "masiva de precios solo manda las promos que cambiaron respecto de este valor.")
+
+    # ------------------------------------------------------------------
+    # Carga manual del ID desde la variante, con registro de quién lo cambia.
+    # La sincronización pasa por tn.store._tn_bind_variant con tn_id_logged y no deja nota.
+    # ------------------------------------------------------------------
+    @api.model
+    def _tn_clean_variant_id(self, value):
+        value = str(value).strip() if value not in (False, None) else ''
+        if not value.isdigit():
+            raise UserError(_('El ID de Tienda Nube de la variante debe ser numérico (se cargó "%s").') % value)
+        return value
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        for vals in vals_list:
+            if 'variant_id_tn' in vals:
+                vals['variant_id_tn'] = self._tn_clean_variant_id(vals['variant_id_tn'])
+            if not vals.get('product_binding_id') and vals.get('store_id') and vals.get('product_id'):
+                # Alta desde la variante: el producto tiene que estar vinculado a esa tienda (un vínculo
+                # de plantilla sin ID lo marcaría para crear en Tienda Nube)
+                store = self.env['tn.store'].browse(vals['store_id'])
+                template = self.env['product.product'].browse(vals['product_id']).product_tmpl_id
+                template_binding = template._tn_binding(store)
+                if not template_binding.id_tn:
+                    raise UserError(_('%(product)s no está vinculado con la tienda %(store)s. Vinculá primero el '
+                                      'producto (ID de Tienda Nube del producto o Sincronizar Productos).',
+                                      product=template.display_name, store=store.display_name))
+                vals['product_binding_id'] = template_binding.id
+        bindings = super().create(vals_list)
+        if not self.env.context.get('tn_id_logged'):
+            for binding in bindings:
+                binding._tn_log_id_change(False, binding.variant_id_tn)
+        return bindings
+
+    def write(self, vals):
+        if 'variant_id_tn' not in vals:
+            return super().write(vals)
+        vals = dict(vals, variant_id_tn=self._tn_clean_variant_id(vals['variant_id_tn']))
+        old = {binding.id: binding.variant_id_tn for binding in self}
+        res = super().write(vals)
+        if not self.env.context.get('tn_id_logged'):
+            for binding in self.filtered(lambda b: old[b.id] != b.variant_id_tn):
+                binding._tn_log_id_change(old[binding.id], binding.variant_id_tn)
+        return res
+
+    def unlink(self):
+        if not self.env.context.get('tn_id_logged'):
+            for binding in self:
+                binding._tn_log_id_change(binding.variant_id_tn, False)
+        return super().unlink()
+
+    def _tn_log_id_change(self, old, new):
+        """Nota en la plantilla (y en la variante) con el ID anterior, el nuevo, la tienda y el usuario."""
+        self.ensure_one()
+        body = _('ID de Tienda Nube de la variante %(variant)s en %(store)s: %(old)s → %(new)s (cambiado por %(user)s).',
+                 variant=self.product_id.display_name, store=self.store_id.display_name,
+                 old=old or _('sin vincular'), new=new or _('sin vincular'), user=self.env.user.name)
+        message = Markup('<p>%s</p>') % body
+        self.product_id.product_tmpl_id.message_post(body=message)
+        if self.product_id.product_tmpl_id.product_variant_count > 1:
+            self.product_id.message_post(body=message)
+        _logger.info('[TN] %s', body)
 
     @api.constrains('store_id', 'product_binding_id')
     def _check_store(self):
