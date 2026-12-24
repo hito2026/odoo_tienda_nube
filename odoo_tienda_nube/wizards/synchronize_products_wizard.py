@@ -39,7 +39,7 @@ class SynchronizeProductsWizard(models.TransientModel):
             ('store_id', '=', self.store_id.id), ('variant_id_tn', '=', variant_id_tn),
             ('product_id', '!=', keep_variant.id)])
         others = bindings.mapped('product_id')
-        bindings.unlink()
+        bindings.with_context(tn_id_logged=True).unlink()  # el asistente deja su propia nota
         return others
 
     def _tn_release_archived_templates(self, id_tn, keep_template):

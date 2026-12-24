@@ -191,7 +191,7 @@ def _bind_variants(env, template_bindings):
             'variant_id_tn': row['product_id_tn'],
             'promotional_price_sent': row['promo_sent'],
         })
-    env['tn.product.variant.binding'].create(vals_list)
+    env['tn.product.variant.binding'].with_context(tn_id_logged=True).create(vals_list)
     _logger.info("[TN] %s variantes vinculadas a su tienda", len(vals_list))
 
 
