@@ -3,6 +3,7 @@ import logging
 import requests
 import base64
 import traceback
+import unicodedata
 
 from datetime import datetime
 from psycopg2 import IntegrityError
@@ -10,6 +11,27 @@ from odoo import _, api, fields, models
 from odoo.exceptions import ValidationError
 
 _logger = logging.getLogger(__name__)
+
+# Nombres de provincia que manda Tienda Nube y no coinciden con los de Odoo, por pais y
+# normalizados (sin tildes, minusculas). El valor es el codigo de la provincia en Odoo.
+TN_STATE_ALIASES = {
+    'AR': {
+        'capital federal': 'C',
+        'caba': 'C',
+        'ciudad de buenos aires': 'C',
+        'ciudad autonoma de buenos aires': 'C',
+        'provincia de buenos aires': 'B',
+        'gba': 'B',
+        'tierra del fuego': 'V',
+        'tierra del fuego, antartida e islas del atlantico sur': 'V',
+    },
+}
+
+
+def _tn_normalize_text(value):
+    value = unicodedata.normalize('NFKD', value or '')
+    value = ''.join(c for c in value if not unicodedata.combining(c))
+    return ' '.join(value.lower().replace('.', ' ').split())
 
 class SaleOrderTiendaNubeInherit(models.Model):
     _inherit = "sale.order"
@@ -188,6 +210,44 @@ class SaleOrderTiendaNubeInherit(models.Model):
             return False
 
     # Metodo para crear la orden en Odoo desde TN GET /orders/{id}
+    def _tn_find_state(self, country, province):
+        """Provincia de Odoo para el nombre que manda TN. Compara sin tildes ni mayusculas,
+        con los alias de TN_STATE_ALIASES (TN manda "Capital Federal", Odoo la llama "Ciudad
+        Autonoma de Buenos Aires"). Si no hay una coincidencia clara devuelve vacio: es mejor
+        sin provincia que con la equivocada, porque define la jurisdiccion."""
+        State = self.env['res.country.state']
+        name = _tn_normalize_text(province)
+        if not country or not name:
+            return State
+        states = State.search([('country_id', '=', country.id)])
+        code = TN_STATE_ALIASES.get(country.code, {}).get(name)
+        if code:
+            found = states.filtered(lambda s: s.code == code)
+            if found:
+                return found[:1]
+        found = states.filtered(lambda s: _tn_normalize_text(s.name) == name)
+        if found:
+            # Mismo nombre repetido (p.ej. una "CORDOBA" creada a mano ademas de la de Odoo):
+            # se usa la original, la mas antigua.
+            return found.sorted('id')[:1]
+        found = states.filtered(lambda s: (s.code or '').lower() == name)
+        if len(found) == 1:
+            return found
+        _logger.info('[TN] Provincia "%s" sin equivalente claro en %s', province, country.code)
+        return State
+
+    def _tn_fill_partner_state(self, partner, order):
+        """Completa la provincia (y el pais) de un contacto que ya existia y no la tenia.
+        Nunca pisa una provincia cargada."""
+        if partner.state_id:
+            return
+        country = self.env['res.country'].search([('code', '=', order.get('billing_country'))], limit=1)
+        if partner.country_id and country and partner.country_id != country:
+            return
+        state = self._tn_find_state(country, order.get('billing_province'))
+        if state:
+            partner.sudo().write({'state_id': state.id, 'country_id': country.id})
+
     def create_order_from_tn(self):
         if self.state != 'draft':
             raise ValidationError(_("La orden de venta debe estar en estado Borrador para poder ser editada por Tienda Nube"))
@@ -278,12 +338,7 @@ class SaleOrderTiendaNubeInherit(models.Model):
                         street_parts.append(order['billing_number'])
                     street = ' '.join(filter(None, street_parts)) or False
                     country = self.env['res.country'].search([('code', '=', order.get('billing_country'))], limit=1)
-                    state = False
-                    if order.get('billing_province') and country:
-                        state = self.env['res.country.state'].search([
-                            ('name', 'ilike', order['billing_province']),
-                            ('country_id', '=', country.id),
-                        ], limit=1)
+                    state = self._tn_find_state(country, order.get('billing_province'))
                     # Tipo de documento
                     billing_document_type = order.get('billing_document_type') or (order.get('customer') or {}).get('document_type')
                     l10n_latam_id = False
@@ -332,6 +387,7 @@ class SaleOrderTiendaNubeInherit(models.Model):
                         )
                         if afip_type:
                             partner.l10n_ar_afip_responsibility_type_id = afip_type
+                self._tn_fill_partner_state(partner, order)
                 self.partner_id = partner.id
                 
                 # Completamos lineas de la orden
