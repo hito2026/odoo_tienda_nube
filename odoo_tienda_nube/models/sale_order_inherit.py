@@ -465,7 +465,8 @@ class SaleOrderTiendaNubeInherit(models.Model):
         pago del JSON (p.ej. facturacion automatica) enganchan en _tn_after_payment_refresh."""
         for order in self.filtered('id_tn'):
             company = order.company_id or self.env.company
-            url = "https://api.tiendanube.com/v1/%s/orders/%s" % (company.tiendanube_id, order.id_tn)
+            # Con el detalle de envios, como al importar: json_tn se pisa entero y LightData/etiquetas lo usan.
+            url = "https://api.tiendanube.com/v1/%s/orders/%s?aggregates=fulfillment_orders" % (company.tiendanube_id, order.id_tn)
             response = requests.get(url, headers=company.get_headers_tn(), timeout=30)
             if response.status_code != 200:
                 _logger.warning('[TN] No se pudo leer el pedido %s para actualizar el pago: %s %s',
@@ -745,7 +746,8 @@ class SaleOrderTiendaNubeInherit(models.Model):
 
                 #Verificamos si hay Almacen de salida
                 # assigned_location puede venir en null (fulfillment aun sin ubicacion asignada)
-                assigned_location = (order.get('fulfillments') or [{}])[0].get('assigned_location') or {}
+                first_fulfillment = (order.get('fulfillments') or [{}])[0]
+                assigned_location = (first_fulfillment.get('assigned_location') if isinstance(first_fulfillment, dict) else None) or {}
                 if assigned_location.get('location_id'):
                     # Buscamos el Almacen de salida - acotado a la compañia de esta orden para
                     # no matchear por error un almacen de otra compañia con el mismo location_id_tn.
