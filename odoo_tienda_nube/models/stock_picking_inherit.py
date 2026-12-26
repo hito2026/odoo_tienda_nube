@@ -80,7 +80,8 @@ class StockPicking(models.Model):
 
     def _action_done(self):
         res = super()._action_done()
-        for picking in self.filtered(lambda p: p.state == 'done' and p.sale_id.id_tn):
+        # sudo: quien valida puede no ver la venta (regla "solo documentos propios").
+        for picking in self.sudo().filtered(lambda p: p.state == 'done' and p.sale_id.id_tn):
             store = picking.sale_id.tn_store_id
             if not store:
                 continue

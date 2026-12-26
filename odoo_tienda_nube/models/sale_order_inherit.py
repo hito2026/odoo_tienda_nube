@@ -484,7 +484,7 @@ class SaleOrderTiendaNubeInherit(models.Model):
         pago del JSON (p.ej. facturacion automatica) enganchan en _tn_after_payment_refresh."""
         for order in self.filtered('id_tn'):
             store = order._tn_store()
-            response = requests.get(store._tn_url("/orders/%s" % order.id_tn), headers=store.get_headers_tn(), timeout=30)
+            response = requests.get(store._tn_url("/orders/%s?aggregates=fulfillment_orders" % order.id_tn), headers=store.get_headers_tn(), timeout=30)
             if response.status_code != 200:
                 _logger.warning('[TN] No se pudo leer el pedido %s para actualizar el pago: %s %s',
                                 order.id_tn, response.status_code, response.text[:200])
@@ -766,7 +766,8 @@ class SaleOrderTiendaNubeInherit(models.Model):
 
                 #Verificamos si hay Almacen de salida
                 # assigned_location puede venir en null (fulfillment aun sin ubicacion asignada)
-                assigned_location = (order.get('fulfillments') or [{}])[0].get('assigned_location') or {}
+                first_fulfillment = (order.get('fulfillments') or [{}])[0]
+                assigned_location = (first_fulfillment.get('assigned_location') if isinstance(first_fulfillment, dict) else None) or {}
                 if assigned_location.get('location_id'):
                     # Buscamos el Almacen de salida entre los centros de distribucion de la tienda
                     warehouse_id = store.location_ids.filtered(

@@ -59,6 +59,8 @@ class SaleOrder(models.Model):
         apps = split_ids(store.lightdata_tn_app_ids)
         if apps:
             for fo in self._lightdata_tn_payload().get('fulfillments') or []:
+                if not isinstance(fo, dict):  # sin aggregates TN manda solo los IDs
+                    continue
                 carrier = (fo.get('shipping') or {}).get('carrier') or {}
                 if str(carrier.get('app_id') or '') in apps:
                     return True
