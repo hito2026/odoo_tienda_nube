@@ -60,7 +60,8 @@ class StockPickingTnAutoAccount(models.Model):
     def button_validate(self):
         result = super().button_validate()
 
-        for picking in self:
+        # sudo: quien valida puede no ver la venta (regla "solo documentos propios").
+        for picking in self.sudo():
             if picking.state != "done":
                 continue
             if not picking.sale_id:
