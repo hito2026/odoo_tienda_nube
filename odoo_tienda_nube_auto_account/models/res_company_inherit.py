@@ -32,6 +32,16 @@ class ResCompanyTnAutoAccount(models.Model):
         ),
     )
 
+    tn_send_invoice_email = fields.Boolean(
+        string="Enviar factura por mail al cliente",
+        help=(
+            "Al validarse la factura automatica de un pedido TN, se envia al email del cliente "
+            "con la plantilla estandar de facturas de Odoo (PDF adjunto). El envio lo hace la "
+            "accion programada 'Send invoices automatically' en segundo plano: un error de mail "
+            "no frena la factura ni el remito. Si el cliente no tiene email queda un aviso."
+        ),
+    )
+
     tn_auto_validate_picking = fields.Boolean(
         string="Validar remito automaticamente",
         help=(

@@ -18,7 +18,7 @@
         3. Validar el picking de salida para disparar la facturacion y el cobro.
     """,
     "category": "Sale",
-    "version": "17.0.1.5.0",
+    "version": "17.0.1.6.0",
     "author": "Hitofusion",
     "website": "https://www.hitofusion.com",
     "license": "LGPL-3",

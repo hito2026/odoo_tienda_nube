@@ -1,5 +1,10 @@
 # Changelog
 
+## 17.0.1.6.0 - 2026-12-25
+
+### Added
+- Opcion `tn_send_invoice_email` en la compania ("Enviar factura por mail al cliente"): al validarse la factura automatica TN se encola su envio al email del cliente con la plantilla estandar de facturas. Lo envia la accion programada "Send invoices automatically" en segundo plano; si el cliente no tiene email queda un aviso en el log TN y en la venta.
+
 ## 17.0.1.2.1 - 2026-11-26
 
 Backport de 19.0.1.2.0 / 19.0.1.2.1.
