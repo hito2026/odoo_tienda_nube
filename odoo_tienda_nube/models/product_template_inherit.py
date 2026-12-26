@@ -391,9 +391,12 @@ class TiendaNubeProductTemplateInherit(models.Model):
                     'product_id_tn': False,
                 })
 
+            old_id = product.id_tn
             product.write({
                 'id_tn': False,
             })
+            if old_id:
+                product.message_post(body=_('Desvinculado de Tienda Nube (producto %s).', old_id))
 
     # Metodo para crear/actualizar producto en Odoo desde TN por medio de id GET /products/{id}
     def create_update_product_from_tn(self):
