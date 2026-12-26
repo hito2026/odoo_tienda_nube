@@ -116,7 +116,8 @@ class StockPickingTnAutoAccount(models.Model):
         if self.env.context.get("tn_skip_auto_billing"):
             return result
 
-        for picking in self:
+        # sudo: quien valida puede no ver la venta (regla "solo documentos propios").
+        for picking in self.sudo():
             if picking.state != "done":
                 continue
             if not picking.sale_id:

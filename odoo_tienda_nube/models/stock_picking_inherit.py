@@ -79,7 +79,8 @@ class StockPicking(models.Model):
 
     def _action_done(self):
         res = super()._action_done()
-        for picking in self.filtered(lambda p: p.state == 'done' and p.sale_id.id_tn):
+        # sudo: quien valida puede no ver la venta (regla "solo documentos propios").
+        for picking in self.sudo().filtered(lambda p: p.state == 'done' and p.sale_id.id_tn):
             company = picking.company_id
             if picking.tn_delivery_type != 'pickup' and not picking.tn_cancelled_in_tn \
                     and picking.picking_type_id in company.tn_label_request_picking_type_ids:
