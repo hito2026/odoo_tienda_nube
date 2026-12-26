@@ -665,6 +665,52 @@ class SaleOrderTnAutoAccount(models.Model):
             if payment:
                 order._tn_reconcile_payment_invoice(payment, invoice)
 
+            order._tn_send_invoice_email(invoice)
+
+    def _tn_invoice_mail_config(self):
+        return self.tn_store_id
+
+    def _tn_queue_invoice_email(self, invoice):
+        """Deja la factura en la cola de envio de Odoo (account.move.send asincronico)."""
+        invoice.sudo().sending_data = {
+            "author_user_id": self.env.user.id,
+            "author_partner_id": self.env.user.partner_id.id,
+            "sending_methods": ["email"],
+        }
+
+    def _tn_send_invoice_email(self, invoice):
+        """Si esta activado, encola el envio de la factura por mail al cliente."""
+        self.ensure_one()
+        config = self._tn_invoice_mail_config()
+        if not config.tn_send_invoice_email or invoice.state != "posted" or invoice.is_move_sent:
+            return False
+        if not invoice.partner_id.email:
+            message = "La factura %s no se envio por mail: el cliente %s no tiene email." % (
+                invoice.name, invoice.partner_id.display_name)
+            self._tn_log(level="warning", title="Factura no enviada por mail", message=message)
+            self.message_post(body=message)
+            return False
+        try:
+            with self.env.cr.savepoint():
+                self._tn_queue_invoice_email(invoice)
+                cron = self.env.ref("account.ir_cron_account_move_send", raise_if_not_found=False)
+                if cron:
+                    cron.sudo()._trigger()
+        except Exception as err:
+            self._tn_log(
+                level="warning",
+                title="Factura no enviada por mail",
+                message="No se pudo encolar el envio por mail de la factura %s." % invoice.name,
+                error_tn=str(err),
+            )
+            return False
+        self._tn_log(
+            level="info",
+            title="Factura enviada por mail",
+            message="Factura %s en cola de envio a %s." % (invoice.name, invoice.partner_id.email),
+        )
+        return True
+
     # Reglas de cierre de las revisiones que generan los avisos de este módulo (por título)
     _TN_REVIEW_RULES = {
         "Error al confirmar orden automaticamente": "order_confirmed",
