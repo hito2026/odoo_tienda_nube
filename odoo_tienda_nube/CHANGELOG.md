@@ -1,5 +1,9 @@
 # Changelog — Tienda Nube ⇆ Odoo Connector
 
+## [18.0.7.19.3] - 2026-12-28
+### Changed
+- El cron "Actualizar Stock Tienda Nube" corre cada 10 minutos (antes 5). Con muchos productos cada corrida tarda más de 2 minutos; actualizar el módulo vuelve a dejarlo en este valor.
+
 ## [18.0.7.11.0] - 2026-12-21
 ### Added
 - Tienda Nube > Revisiones: panel con lo que el usuario tiene que revisar (pedidos con productos sin vincular, errores de sincronización de stock y precios, configuración de pagos, envíos y etiquetas, contactos). Una revisión por problema con contador, link al registro y actividad al "Responsable de revisiones TN" (Compañía > Tienda Nube). Se cierran solas cuando el problema se resuelve (cron cada hora) y se reabren si vuelve a pasar. Al actualizar se cargan los avisos del log de los últimos 30 días.
