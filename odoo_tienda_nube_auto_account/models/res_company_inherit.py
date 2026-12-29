@@ -32,6 +32,14 @@ class ResCompanyTnAutoAccount(models.Model):
         ),
     )
 
+    tn_block_unpaid_pickings = fields.Boolean(
+        string="No validar entregas de pedidos sin pago",
+        default=True,
+        help=(
+            "No deja validar el PICK, PACK u OUT de un pedido de Tienda Nube que no figura "
+            "pago (o autorizado) en TN. Antes de frenar vuelve a consultar el pago en TN."
+        ),
+    )
     tn_send_invoice_email = fields.Boolean(
         string="Enviar factura por mail al cliente",
         help=(

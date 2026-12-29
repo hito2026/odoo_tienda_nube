@@ -1,10 +1,13 @@
 import ast
 import json
 import logging
+import time
+
+import requests
 
 from datetime import date, datetime
 
-from odoo import fields, models, modules
+from odoo import api, fields, models, modules
 from odoo.tools import float_is_zero
 
 _logger = logging.getLogger(__name__)
@@ -59,6 +62,51 @@ class SaleOrderTnAutoAccount(models.Model):
             if any(picking._tn_should_trigger_auto_flow(order) for picking in done):
                 order._tn_run_auto_billing_and_payment()
         return res
+
+    def _tn_can_auto_confirm(self):
+        """Un pedido de TN se confirma solo si figura pago (o autorizado) en Tienda Nube.
+
+        Lo usan la confirmacion al importar (opcion "Confirmar venta") y la que dispara el
+        pago. Un pedido pendiente (transferencia, efectivo al retirar) queda en presupuesto
+        hasta que TN informa el pago (webhook order/paid o el cron de pedidos pagos)."""
+        res = super()._tn_can_auto_confirm()
+        if not res or not self.id_tn:
+            return res
+        self._tn_refresh_payment_data_from_json()
+        return self._tn_is_paid_or_authorized()
+
+    @api.model
+    def _tn_cron_confirm_paid_drafts(self, days=30, limit=200):
+        """Respaldo del webhook order/paid: revisa en TN los pedidos en presupuesto por falta
+        de pago y vuelve a armar y confirmar los que ya figuran pagos."""
+        since = fields.Datetime.subtract(fields.Datetime.now(), days=days)
+        drafts = self.sudo().search([
+            ("id_tn", "!=", False),
+            ("state", "=", "draft"),
+            ("create_date", ">=", since),
+        ], order="id", limit=limit)
+        for order in drafts:
+            company = order.company_id
+            if not company.tiendanube_access_token or not order._tn_needs_import():
+                continue
+            try:
+                url = "https://api.tiendanube.com/v1/%s/orders/%s" % (company.tiendanube_id, order.id_tn)
+                response = requests.get(url, headers=company.get_headers_tn(), timeout=30)
+            except Exception as err:
+                _logger.warning("[TN] No se pudo leer el pedido %s: %s", order.id_tn, err)
+                continue
+            if response.status_code == 429:
+                break
+            if response.status_code != 200:
+                continue
+            data = response.json() or {}
+            status = (data.get("payment_status") or "").lower()
+            if status not in ("paid", "authorized") or data.get("status") == "cancelled":
+                continue
+            # _tn_import_order vuelve a leer el pedido, lo arma y confirma, con commit propio.
+            self._tn_import_order(order.id_tn, company)
+            time.sleep(0.5)
+        return True
 
     def _tn_try_auto_confirm_from_payment(self):
         for order in self:

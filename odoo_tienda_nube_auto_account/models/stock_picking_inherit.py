@@ -1,4 +1,5 @@
-from odoo import models
+from odoo import _, models
+from odoo.exceptions import UserError
 from odoo.tools import float_compare
 
 
@@ -110,7 +111,32 @@ class StockPickingTnAutoAccount(models.Model):
 
         return self.state == "done"
 
+    def _tn_check_paid_before_validate(self):
+        """Con la opcion activa, no se valida una entrega (PICK/PACK/OUT) de un pedido TN que
+        no figura pago en Tienda Nube. Antes de frenar se vuelve a leer el pago en TN, por si
+        el webhook no llego. Las devoluciones (recepciones) no se controlan."""
+        pickings = self.sudo().filtered(
+            lambda p: p.state not in ("done", "cancel")
+            and p.picking_type_id.code != "incoming"
+            and p.sale_id.id_tn
+            and p.sale_id.state == "sale"
+            and p.sale_id.company_id.tn_block_unpaid_pickings)
+        orders = pickings.sale_id.filtered(lambda o: not o._tn_is_paid_or_authorized())
+        if not orders:
+            return
+        orders._tn_refresh_payment_from_tn()
+        unpaid = orders.filtered(lambda o: not o._tn_is_paid_or_authorized())
+        if unpaid:
+            raise UserError(_(
+                "No se puede validar: %(orders)s no figura pago en Tienda Nube (estado de pago: "
+                "%(status)s). Esperá a que se acredite o marcalo como pago en Tienda Nube y volvé a validar.",
+                orders=", ".join(unpaid.mapped("name")),
+                status=", ".join(sorted(set(o.payment_status_tn or "sin dato" for o in unpaid))),
+            ))
+
     def button_validate(self):
+        if not self.env.context.get("tn_skip_payment_check"):
+            self._tn_check_paid_before_validate()
         result = super().button_validate()
         # Validacion automatica TN: factura _tn_auto_validate_pickings, fuera del savepoint.
         if self.env.context.get("tn_skip_auto_billing"):
