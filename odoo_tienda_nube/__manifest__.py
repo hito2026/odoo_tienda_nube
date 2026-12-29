@@ -4,7 +4,7 @@
     "summary": """
         Conector de Tienda Nube con Odoo""",
     "category": "Sale",
-    "version": "19.0.0.23.1",
+    "version": "19.0.0.23.2",
     "website": "https://www.hitofusion.com",
     "author": "Hitofusion, Iván Arriola, Valentín Romero",
     "license": "LGPL-3",

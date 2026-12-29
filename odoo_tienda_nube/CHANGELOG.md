@@ -1,5 +1,9 @@
 # Changelog — Tienda Nube ⇆ Odoo Connector
 
+## [19.0.0.23.2] - 2026-12-28
+### Changed
+- El cron "Actualizar Stock Tienda Nube" corre cada 10 minutos (antes 5). Con muchos productos cada corrida tarda más de 2 minutos; actualizar el módulo vuelve a dejarlo en este valor.
+
 ## [19.0.0.20.0] - 2026-12-24
 ### Fixed
 - Pedidos con productos de regalo de una promoción de Tienda Nube: el regalo se publica en TN como otro producto (otra variante, mismo SKU) y llega con precio en null, así que la línea se descartaba y el pedido quedaba incompleto. Ahora, si la variante no está vinculada en la tienda, se toma el producto de Odoo con ese SKU (si hay uno solo) y el precio nulo se toma como 0. Queda una nota en la venta con las líneas tomadas por SKU. No se crea el vínculo, para no desvincular la publicación normal del producto.
