@@ -13,6 +13,7 @@
                             <field name="tn_auto_invoice_pickup_at_pack"/>
                             <field name="tn_invoice_journal_id" options="{'no_create': True}"/>
                             <field name="tn_send_invoice_email"/>
+                            <field name="tn_block_unpaid_pickings"/>
                             <field name="tn_auto_validate_picking"/>
                             <field name="tn_auto_validate_without_stock" invisible="not tn_auto_validate_picking"/>
                         </group>
