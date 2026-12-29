@@ -11,6 +11,7 @@
                 <field name="tn_auto_invoice_pickup_at_pack"/>
                 <field name="tn_invoice_journal_id"/>
                 <field name="tn_send_invoice_email"/>
+                <field name="tn_block_unpaid_pickings"/>
             </xpath>
         </field>
     </record>

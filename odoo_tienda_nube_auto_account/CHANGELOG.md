@@ -1,5 +1,14 @@
 # Changelog
 
+## 18.0.1.6.0 - 2026-12-29
+
+### Changed
+- Un pedido de Tienda Nube solo se confirma si figura pago (o autorizado) en TN, aunque este activa la opcion "Confirmar venta". Los pendientes (transferencia, efectivo al retirar) quedan en presupuesto y se arman y confirman solos cuando TN informa el pago.
+
+### Added
+- Accion programada "Tienda Nube: confirmar pedidos que se pagaron" (cada 30 minutos): respaldo del webhook order/paid para los presupuestos de los ultimos 30 dias.
+- Opcion `tn_block_unpaid_pickings` en la compania ("No validar entregas de pedidos sin pago", activa por defecto): no deja validar PICK/PACK/OUT de un pedido TN sin pago; antes de frenar vuelve a consultar el pago en TN.
+
 ## 18.0.1.5.0 - 2026-12-25
 
 ### Added
