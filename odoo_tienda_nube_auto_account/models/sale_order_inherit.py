@@ -53,7 +53,8 @@ class SaleOrderTnAutoAccount(models.Model):
         return res
 
     def create_order_from_tn(self):
-        res = super().create_order_from_tn()
+        # sale_confirm_wizard pide confirmar en una ventana: en la importacion no hay quien la acepte.
+        res = super(SaleOrderTnAutoAccount, self.with_context(skip_confirm_wizard=True)).create_order_from_tn()
         for order in self:
             order._tn_refresh_payment_data_from_json()
             order._tn_try_auto_confirm_from_payment()
@@ -102,7 +103,7 @@ class SaleOrderTnAutoAccount(models.Model):
         if not res or not self.id_tn:
             return res
         self._tn_refresh_payment_data_from_json()
-        return self._tn_is_paid_or_authorized()
+        return self._tn_is_paid_or_authorized() and not self._tn_total_mismatch()
 
     @api.model
     def _tn_cron_confirm_paid_drafts(self, days=30, limit=200):
@@ -139,38 +140,81 @@ class SaleOrderTnAutoAccount(models.Model):
             # _tn_import_order vuelve a leer el pedido, lo arma y confirma, con commit propio.
             self._tn_import_order(order.id_tn, company)
             time.sleep(0.5)
+
+        # Pagos que quedaron en Revisiones (falta de stock, total distinto): se reintenta la
+        # confirmacion sin volver a armarlos, para no pisar lo corregido a mano.
+        reviews = self.env["tn.review"].sudo().search([
+            ("state", "=", "open"), ("rule", "=", "order_confirmed"), ("res_model", "=", "sale.order")])
+        self.sudo().browse(reviews.mapped("res_id")).exists()._tn_try_auto_confirm_from_payment()
         return True
+
+    def _tn_total_mismatch(self):
+        """Motivo si el total armado en Odoo no es el que cobro TN (un impuesto, descuento o envio
+        distinto). La factura saldria por otro importe, asi que el pedido no se confirma solo."""
+        self.ensure_one()
+        try:
+            total = float(self._tn_get_json_payload().get("total") or 0.0)
+        except (TypeError, ValueError):
+            total = 0.0
+        if not total or abs(total - self.amount_total) <= 1.0:
+            return False
+        return "El total en Odoo (%.2f) no coincide con el de Tienda Nube (%.2f)." % (self.amount_total, total)
+
+    def _tn_blocked_confirm_reason(self, result):
+        """Por que otro modulo freno la confirmacion. sale_block_no_stock devuelve una ventana con
+        las lineas sin stock."""
+        self.ensure_one()
+        context = result.get("context") if isinstance(result, dict) else None
+        rows = context.get("default_sale_line_block_ids") if isinstance(context, dict) else None
+        line_ids = [row[2].get("sale_line_id") for row in rows or [] if len(row) > 2 and row[2]]
+        lines = self.env["sale.order.line"].browse([i for i in line_ids if i]).exists()
+        if lines:
+            return "Sin stock suficiente: %s." % ", ".join(lines.product_id.mapped("display_name"))
+        return "La confirmacion quedo pendiente de una validacion manual."
+
+    def _tn_review_unconfirmed(self, reason):
+        """Deja el pedido pago en Tienda Nube > Revisiones. El reintento periodico no repite el
+        aviso si el motivo es el mismo."""
+        self.ensure_one()
+        message = "El pedido esta pago en Tienda Nube pero no se confirmo. %s" % reason
+        review = self.env["tn.review"].sudo().search([
+            ("key", "=", "order_confirmed:%s" % self.id), ("company_id", "=", self.company_id.id)], limit=1)
+        if review.state in ("open", "ignored") and review.message == message:
+            return
+        self._tn_log(level="warning", title="Pedido pago sin confirmar", message=message)
+        self.message_post(body=message)
 
     def _tn_try_auto_confirm_from_payment(self):
         for order in self:
-            if order.state != "draft" or not order.id_tn:
+            if order.state != "draft" or not order.id_tn or order.tn_missing_variant_ids:
+                continue
+            order._tn_refresh_payment_data_from_json()
+            if not order._tn_is_paid_or_authorized():
+                continue
+            mismatch = order._tn_total_mismatch()
+            if mismatch:
+                order._tn_review_unconfirmed(mismatch)
                 continue
             if not order._tn_can_auto_confirm():
                 continue
-            if not order._tn_is_paid_or_authorized():
-                continue
             try:
-                order.action_confirm()
-                if order.state == "draft":
-                    # Otro modulo freno la confirmacion y devolvio una ventana (falta de stock,
-                    # asistente de confirmacion): no es un error, pero tampoco se confirmo.
-                    order._tn_log(
-                        level="info",
-                        title="Orden paga pendiente de confirmar",
-                        message="La orden esta paga en TN pero requiere confirmacion manual.",
-                    )
-                    continue
-                order._tn_log(
-                    level="success",
-                    title="Orden confirmada automaticamente",
-                    message="Orden confirmada por estado de pago TN (%s)." % (order.payment_status_tn or ""),
-                )
+                # Savepoint para que un error no deje la transaccion abortada; sin skip_commit, el
+                # commit de ARCA (si algo factura al confirmar) lo borraria.
+                with self.env.cr.savepoint():
+                    result = order.with_context(
+                        skip_confirm_wizard=True, l10n_ar_invoice_skip_commit=True).action_confirm()
             except Exception as err:
-                order._tn_log(
-                    level="error",
-                    title="Error al confirmar orden automaticamente",
-                    message=str(err),
-                )
+                order._tn_review_unconfirmed("Error: %s" % err)
+                continue
+            if order.state != "sale":
+                order._tn_review_unconfirmed(order._tn_blocked_confirm_reason(result))
+                continue
+            self.env["tn.review"]._tn_resolve("order_confirmed:%s" % order.id)
+            order._tn_log(
+                level="success",
+                title="Orden confirmada automaticamente",
+                message="Orden confirmada por estado de pago TN (%s)." % (order.payment_status_tn or ""),
+            )
 
     def _tn_is_paid_or_authorized(self):
         self.ensure_one()
@@ -691,7 +735,7 @@ class SaleOrderTnAutoAccount(models.Model):
 
     # Reglas de cierre de las revisiones que generan los avisos de este módulo (por título)
     _TN_REVIEW_RULES = {
-        "Error al confirmar orden automaticamente": "order_confirmed",
+        "Pedido pago sin confirmar": "order_confirmed",
         "Remito no validado automaticamente": "order_delivered",
         "Error al validar remito automaticamente": "order_delivered",
         "Entregas pendientes de validar": "order_delivered",

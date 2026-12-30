@@ -6,6 +6,8 @@
 - Opcion `tn_auto_invoice` en la compania ("Facturar automaticamente", activa por defecto): desactivada, la factura del pedido TN se hace a mano.
 - El cobro del pedido se registra al confirmarse pago en TN, sin aplicar, y queda vinculado al pedido (`tn_sale_order_id`).
 - Al publicar la factura de un pedido TN, a mano o automatica, se concilia con el cobro del pedido. Si el cobro no estaba (p.ej. faltaba el diario del mapeo), se crea en ese momento.
+- Antes de confirmar un pedido pago se compara su total con el de TN. Si no coincide, o si otro modulo frena la confirmacion (falta de stock), queda en presupuesto con el motivo en el pedido y en Tienda Nube > Revisiones. El cron reintenta y la revision se cierra sola al confirmarse.
+- La confirmacion automatica no abre la ventana de sale_confirm_wizard.
 - Aviso en el pedido cuando se cancela con un cobro sin aplicar.
 
 ### Changed

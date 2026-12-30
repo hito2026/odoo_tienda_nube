@@ -176,16 +176,54 @@ class TestTnPaymentInvoice(TransactionCase):
         self.assertEqual(len(order.tn_payment_ids), 1)
         self.assertEqual(invoice.matched_payment_ids, order.tn_payment_ids)
 
-    def test_blocked_confirmation_is_not_reported_nor_reimported(self):
-        order = self.env["sale.order"].create({"partner_id": self.partner.id, "id_tn": "888001"})
-        order.json_tn = {"payment_status": "paid", "gateway": "test_gw", "payment_details": {"method": "test_card"}}
+    def _draft(self, id_tn, total="1000.0", status="paid"):
+        order = self.env["sale.order"].create({
+            "partner_id": self.partner.id, "id_tn": id_tn,
+            "json_tn": {"payment_status": status, "gateway": "test_gw", "total": total,
+                        "payment_details": {"method": "test_card"}},
+            "order_line": [Command.create({"product_id": self.product.id, "price_unit": 1000.0,
+                                           "tax_id": [Command.clear()]})]})
+        return order
+
+    def _review(self, order):
+        return self.env["tn.review"].search([("key", "=", "order_confirmed:%s" % order.id)])
+
+    def test_auto_confirm_ok(self):
+        order = self._draft("888010")
+        order._tn_try_auto_confirm_from_payment()
+        self.assertEqual(order.state, "sale")
+        self.assertEqual(len(order.tn_payment_ids), 1)
+        self.assertFalse(self._review(order))
+
+    def test_total_mismatch_goes_to_review_and_retries(self):
+        order = self._draft("888011", total="1500.0")
+        self.assertFalse(order._tn_can_auto_confirm())
+        order._tn_try_auto_confirm_from_payment()
+        order._tn_try_auto_confirm_from_payment()
+        review = self._review(order)
+        self.assertEqual((order.state, review.state, review.count), ("draft", "open", 1))
+        self.assertIn("1500.00", review.message)
+        order.order_line.price_unit = 1500.0
+        self.env["sale.order"]._tn_cron_confirm_paid_drafts()
+        self.assertEqual((order.state, review.state), ("sale", "done"))
+
+    def test_missing_product_never_confirms(self):
+        order = self._draft("888012")
+        order.tn_missing_variant_ids = "123"
+        order._tn_try_auto_confirm_from_payment()
+        self.assertFalse(order._tn_can_auto_confirm())
+        self.assertEqual(order.state, "draft")
+
+    def test_blocked_confirmation_goes_to_review(self):
+        order = self._draft("888001")
+        action = {"type": "ir.actions.act_window", "context": {
+            "default_sale_line_block_ids": [(0, 0, {"sale_line_id": order.order_line.id})]}}
         SaleOrder = type(self.env["sale.order"])
-        with patch.object(SaleOrder, "action_confirm", return_value={"type": "ir.actions.act_window"}):
+        with patch.object(SaleOrder, "action_confirm", return_value=action):
             order._tn_try_auto_confirm_from_payment()
         self.assertEqual((order.state, order.payment_status_tn), ("draft", "paid"))
-        titles = self.env["tn.log"].search([("model", "=", "sale.order"), ("model_id", "=", order.id)]).mapped("name")
-        self.assertIn("Orden paga pendiente de confirmar", titles)
-        self.assertNotIn("Orden confirmada automaticamente", titles)
+        self.assertIn("Sin stock suficiente: Producto TN", self._review(order).message)
+        # El cron relee en TN solo los que no figuraban pagos; este se reintenta sin rearmarlo.
         self.company.tiendanube_access_token = "test"
         pending = self.env["sale.order"].create({
             "partner_id": self.partner.id, "id_tn": "888002", "payment_status_tn": "pending"})
@@ -194,6 +232,13 @@ class TestTnPaymentInvoice(TransactionCase):
             self.env["sale.order"]._tn_cron_confirm_paid_drafts()
         self.assertIn(pending.id, searched)
         self.assertNotIn(order.id, searched)
+        self.assertEqual(order.state, "sale")
+
+    def test_error_on_confirm_goes_to_review(self):
+        order = self._draft("888013")
+        with patch.object(type(order), "action_confirm", side_effect=ValueError("fallo de prueba")):
+            order._tn_try_auto_confirm_from_payment()
+        self.assertIn("fallo de prueba", self._review(order).message)
 
     def test_cancel_leaves_notice(self):
         order = self._order()
