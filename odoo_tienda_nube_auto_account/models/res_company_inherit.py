@@ -8,6 +8,16 @@ class ResCompanyTnAutoAccount(models.Model):
         self.ensure_one()
         return "odoo_tienda_nube_auto_account.tn_auto_invoice_trigger_company_%s" % self.id
 
+    tn_auto_invoice = fields.Boolean(
+        string="Facturar automaticamente",
+        default=True,
+        help=(
+            "Activado: el pedido TN pago se factura solo al validar la entrega. Desactivado: la "
+            "factura se hace a mano. En los dos casos el cobro se registra al confirmarse el "
+            "pedido pago y se concilia al publicar la factura."
+        ),
+    )
+
     tn_auto_invoice_trigger = fields.Selection(
         selection=[
             ("pick", "Al validar PICK"),
@@ -32,9 +42,9 @@ class ResCompanyTnAutoAccount(models.Model):
     )
 
     tn_send_invoice_email = fields.Boolean(
-        string="Enviar factura por mail al cliente",
+        string="Enviar mail de la factura al confirmar",
         help=(
-            "Al validarse la factura automatica de un pedido TN, se envia al email del cliente "
+            "Al confirmarse la factura de un pedido TN, a mano o automatica, se envia al email del cliente "
             "con la plantilla estandar de facturas de Odoo (PDF adjunto). El envio lo hace la "
             "accion programada 'Send invoices automatically' en segundo plano: un error de mail "
             "no frena la factura ni el remito. Si el cliente no tiene email queda un aviso."

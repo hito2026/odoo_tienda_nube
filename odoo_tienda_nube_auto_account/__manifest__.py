@@ -6,9 +6,10 @@
 
         Funcionalidades:
         - Confirma automaticamente la orden cuando el pago en TN esta confirmado.
-        - Crea la factura al validar el picking de salida.
-        - Genera el pago automatico segun el mapeo metodo TN -> diario Odoo.
-        - Concilia el pago con la factura y marca la orden como completa.
+        - Registra el cobro al confirmarse el pedido pago, segun el mapeo metodo TN -> diario Odoo.
+        - Crea la factura al validar el picking de salida (opcional).
+        - Concilia el cobro con la factura al publicarla, a mano o automatica.
+        - Envia la factura por mail al confirmarla (opcional).
         - Registra warnings cuando falta el mapeo o cuando la conciliacion requiere intervencion manual.
 
         Uso:
@@ -17,7 +18,7 @@
         3. Validar el picking de salida para disparar la facturacion y el cobro.
     """,
     "category": "Sale",
-    "version": "18.0.1.6.0",
+    "version": "18.0.1.7.0",
     "author": "Hitofusion",
     "website": "https://www.hitofusion.com",
     "license": "LGPL-3",

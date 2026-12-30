@@ -7,8 +7,8 @@ import requests
 
 from datetime import date, datetime
 
-from odoo import api, fields, models
-from odoo.tools import float_is_zero
+from odoo import Command, api, fields, models
+from odoo.exceptions import UserError
 
 _logger = logging.getLogger(__name__)
 
@@ -31,6 +31,26 @@ class SaleOrderTnAutoAccount(models.Model):
     gateway_tn = fields.Char(string="Gateway TN", copy=False)
     payment_date_tn = fields.Date(string="Payment Date TN", copy=False)
     payment_id_tn = fields.Char(string="Payment ID TN", copy=False)
+    tn_payment_ids = fields.One2many(
+        "account.payment", "tn_sale_order_id", string="Cobros registrados TN", copy=False)
+
+    def action_confirm(self):
+        res = super().action_confirm()
+        # Pedido pago: el cobro queda registrado desde ahora y se concilia al publicar la factura.
+        for order in self.filtered(lambda o: o.id_tn and o.state == "sale"):
+            order._tn_register_payment()
+        return res
+
+    def _action_cancel(self):
+        res = super()._action_cancel()
+        for order in self.filtered("id_tn"):
+            payments = order._tn_open_payments()
+            if payments:
+                order.message_post(body=(
+                    "El pedido se cancelo y tiene un cobro de Tienda Nube sin aplicar (%s). "
+                    "Si se devolvio el dinero, cancelalo o registra la devolucion."
+                ) % ", ".join(p.name or str(p.id) for p in payments))
+        return res
 
     def create_order_from_tn(self):
         res = super().create_order_from_tn()
@@ -55,8 +75,18 @@ class SaleOrderTnAutoAccount(models.Model):
                 )
             if order.state != "sale" or not order._tn_is_paid_or_authorized():
                 continue
-            if order.invoice_ids.filtered(lambda m: m.move_type == "out_invoice" and m.state != "cancel"):
+            invoices = order.invoice_ids.filtered(
+                lambda m: m.move_type == "out_invoice" and m.state != "cancel")
+            if invoices:
+                # Factura publicada antes de que se acredite el pago: se cobra ahora.
+                for invoice in invoices.filtered(lambda m: m.state == "posted"):
+                    order._tn_collect_invoice(invoice)
                 continue
+            # Solo cuando el pago se acredita recien ahora: si ya figuraba pago, el cobro se registro
+            # al confirmar (y pudo anularse a mano); sin estado previo, el pedido es anterior a la
+            # instalacion del modulo y su cobro pudo cargarse a mano.
+            if previous in ("pending", "voided"):
+                order._tn_register_payment()
             done = order.picking_ids.filtered(lambda p: p.state == "done")
             if any(picking._tn_should_trigger_auto_flow(order) for picking in done):
                 order._tn_run_auto_billing_and_payment()
@@ -383,60 +413,107 @@ class SaleOrderTnAutoAccount(models.Model):
         payment_ref = self.payment_id_tn or "SIN_PAYMENT_ID"
         return "TN %s / %s" % (order_ref, payment_ref)
 
-    def _tn_find_existing_payment(self, invoice, journal, ref):
+    def _tn_order_payments(self):
+        """Cobros vigentes de este pedido. Los creados por versiones anteriores del modulo no
+        tienen el vinculo y se reconocen por la referencia."""
         self.ensure_one()
-        candidates = self.env["account.payment"].search(
-            [
-                ("state", "=", "posted"),
-                ("partner_id", "=", invoice.partner_id.id),
-                ("journal_id", "=", journal.id),
-                ("payment_type", "=", "inbound"),
-                (self._tn_payment_memo_field(), "=", ref),
-            ]
-        )
-        for payment in candidates:
-            if float_is_zero(
-                payment.amount - invoice.amount_residual,
-                precision_rounding=invoice.currency_id.rounding,
-            ):
-                return payment
-        return False
+        return self.env["account.payment"].sudo().search([
+            ("company_id", "=", self.company_id.id),
+            ("payment_type", "=", "inbound"),
+            ("state", "in", ("in_process", "paid")),
+            "|",
+            ("tn_sale_order_id", "=", self.id),
+            "&",
+            ("tn_sale_order_id", "=", False),
+            (self._tn_payment_memo_field(), "=", self._tn_payment_ref()),
+        ], order="id")
 
-    def _tn_create_payment_for_invoice(self, invoice):
+    def _tn_payment_open_lines(self, payment):
+        return payment.move_id.line_ids.filtered(
+            lambda line: line.account_id.account_type == "asset_receivable"
+            and line.parent_state == "posted" and not line.reconciled)
+
+    def _tn_open_payments(self):
+        """Cobros del pedido con saldo sin aplicar. Un diario sin cuenta transitoria no genera
+        asiento: ese cobro esta libre mientras no este vinculado a una factura."""
+        return self._tn_order_payments().filtered(
+            lambda p: self._tn_payment_open_lines(p) if p.move_id
+            else not self.env["account.move"].sudo().search_count(
+                [("matched_payment_ids", "in", p.ids)], limit=1))
+
+    def _tn_paid_amount(self):
+        """Importe cobrado en TN. Una diferencia de redondeo con el pedido de Odoo se ignora,
+        para que la factura no quede con centavos pendientes."""
         self.ensure_one()
+        try:
+            total = float(self._tn_get_json_payload().get("total") or 0.0)
+        except (TypeError, ValueError):
+            total = 0.0
+        if not total or abs(total - self.amount_total) <= 1.0:
+            return self.amount_total
+        return total
 
-        if not invoice or invoice.state != "posted":
+    def _tn_register_payment(self):
+        """Registra el cobro de un pedido pago en TN, sin aplicarlo a ninguna factura."""
+        self.ensure_one()
+        if not self.id_tn or not self._tn_is_paid_or_authorized():
             return False
-
-        if float_is_zero(invoice.amount_residual, precision_rounding=invoice.currency_id.rounding):
+        if self._tn_order_payments():
             return False
+        if self.invoice_ids.filtered(lambda m: m.move_type == "out_invoice" and m.state == "posted"):
+            return False
+        amount = self._tn_paid_amount()
+        if self.currency_id.compare_amounts(amount, 0.0) <= 0:
+            return False
+        return self._tn_create_payment(amount, self.currency_id, self.partner_invoice_id)
 
+    def _tn_collect_invoice(self, invoice):
+        """Aplica el cobro del pedido a una factura publicada; si no estaba registrado, lo crea."""
+        self.ensure_one()
+        if invoice.state != "posted" or invoice.move_type != "out_invoice":
+            return False
+        if invoice.currency_id.is_zero(invoice.amount_residual):
+            return False
+        if invoice.payment_state in ("paid", "in_payment"):
+            return False
+        for payment in self._tn_open_payments():
+            self._tn_reconcile_payment_invoice(payment, invoice)
+            if invoice.currency_id.is_zero(invoice.amount_residual) or not payment.move_id:
+                return True
+
+        if not self._tn_is_paid_or_authorized():
+            return False
+        residual = invoice.amount_residual
+        payments = self._tn_order_payments()
+        if payments:
+            # Ya hay cobros (p.ej. facturacion parcial): solo se completa lo que falta cobrar.
+            missing = self._tn_paid_amount() - sum(payments.mapped("amount"))
+            if missing <= 1.0:
+                self._tn_log(
+                    level="warning",
+                    title="Factura TN con saldo pendiente",
+                    message="La factura %s supera lo cobrado en Tienda Nube; quedan %.2f sin cobrar." % (
+                        invoice.name, residual),
+                )
+                return False
+            residual = min(residual, missing)
+        payment = self._tn_create_payment(residual, invoice.currency_id, invoice.partner_id, invoice)
+        return self._tn_reconcile_payment_invoice(payment, invoice) if payment else False
+
+    def _tn_create_payment(self, amount, currency, partner, invoice=None):
+        """Crea y valida el cobro en el diario del mapeo. Un error no frena la venta ni la factura."""
+        self.ensure_one()
         mapping = self._tn_get_payment_mapping()
-        if not mapping:
+        if not mapping or not mapping.journal_id:
             self._tn_log(
                 review_key="payment_mapping:%s:%s" % (self.payment_method_tn or "", self.gateway_tn or ""),
                 review_rule="payment_mapping",
                 level="warning",
-                title="No hay mapeo para metodo de pago TN",
+                title="Mapeo TN sin diario configurado" if mapping else "No hay mapeo para metodo de pago TN",
                 message=(
-                    "No se encontro mapeo para metodo '%s' y gateway '%s'. "
-                    "La factura %s se creo sin pago automatico."
-                )
-                % (self.payment_method_tn or "", self.gateway_tn or "", invoice.name or invoice.id),
-            )
-            return False
-
-        if not mapping.journal_id:
-            self._tn_log(
-                review_key="payment_mapping:%s:%s" % (self.payment_method_tn or "", self.gateway_tn or ""),
-                review_rule="payment_mapping",
-                level="warning",
-                title="Mapeo TN sin diario configurado",
-                message=(
-                    "Existe mapeo para metodo '%s' y gateway '%s', "
-                    "pero falta asignar diario para crear el pago automatico."
-                )
-                % (self.payment_method_tn or "", self.gateway_tn or ""),
+                    "Falta asignar un diario al metodo '%s' y gateway '%s': "
+                    "el cobro del pedido %s no se registro."
+                ) % (self.payment_method_tn or "", self.gateway_tn or "", self.name),
             )
             return False
 
@@ -450,33 +527,43 @@ class SaleOrderTnAutoAccount(models.Model):
             )
             return False
 
-        ref = self._tn_payment_ref()
-        existing_payment = self._tn_find_existing_payment(invoice, journal, ref)
-        if existing_payment:
-            return existing_payment
-
+        Payment = self.env["account.payment"].sudo().with_company(self.company_id)
         payment_vals = {
             "payment_type": "inbound",
             "partner_type": "customer",
-            "partner_id": invoice.partner_id.id,
-            "amount": invoice.amount_residual,
-            "currency_id": invoice.currency_id.id,
+            "partner_id": partner.commercial_partner_id.id,
+            "amount": amount,
+            "currency_id": currency.id,
             "date": self.payment_date_tn or fields.Date.context_today(self),
             "journal_id": journal.id,
             "payment_method_line_id": payment_method_line.id,
-            self._tn_payment_memo_field(): ref,
+            self._tn_payment_memo_field(): self._tn_payment_ref(),
             "company_id": self.company_id.id,
+            "tn_sale_order_id": self.id,
         }
-
-        payment = self.env["account.payment"].create(payment_vals)
-        payment.action_post()
+        if "to_pay_move_line_ids" in Payment._fields:
+            # account_payment_pro propone toda la deuda del cliente y la concilia al validar:
+            # este cobro es solo de este pedido y se aplica aparte.
+            payment_vals["to_pay_move_line_ids"] = [Command.clear()]
+        try:
+            with self.env.cr.savepoint():
+                payment = Payment.create(payment_vals)
+                payment.action_post()
+        except Exception as err:
+            self._tn_log(
+                level="error",
+                title="Error al crear pago automatico",
+                message="No se pudo registrar el cobro del pedido %s." % self.name,
+                error_tn=str(err),
+            )
+            return False
 
         self._tn_log(
             level="success",
             title="Pago creado automaticamente",
-            message="Pago %s creado para factura %s en diario %s." % (payment.name, invoice.name or invoice.id, journal.name),
+            message="Cobro %s registrado para %s en el diario %s." % (
+                payment.name, invoice.name if invoice else "el pedido %s" % self.name, journal.name),
         )
-
         return payment
 
     def _tn_reconcile_payment_invoice(self, payment, invoice):
@@ -485,17 +572,19 @@ class SaleOrderTnAutoAccount(models.Model):
             return False
 
         try:
-            invoice_lines = invoice.line_ids.filtered(
-                lambda line: line.account_id.account_type == "asset_receivable" and not line.reconciled
-            )
-            payment_lines = payment.move_id.line_ids.filtered(
-                lambda line: line.account_id.account_type == "asset_receivable" and not line.reconciled
-            )
-
-            for account in invoice_lines.mapped("account_id"):
-                lines_to_reconcile = (invoice_lines + payment_lines).filtered(lambda line: line.account_id == account)
-                if lines_to_reconcile:
-                    lines_to_reconcile.reconcile()
+            with self.env.cr.savepoint():
+                invoice = invoice.sudo()
+                invoice_lines = invoice.line_ids.filtered(
+                    lambda line: line.account_id.account_type == "asset_receivable" and not line.reconciled
+                )
+                payment_lines = self._tn_payment_open_lines(payment)
+                for account in payment_lines.account_id & invoice_lines.account_id:
+                    (invoice_lines + payment_lines).filtered(
+                        lambda line: line.account_id == account).reconcile()
+                if payment.move_id and not (payment_lines.account_id & invoice_lines.account_id):
+                    raise UserError("El cobro y la factura usan cuentas a cobrar distintas.")
+                # Como el asistente estandar: vincula el cobro aunque el diario no genere asiento.
+                invoice.matched_payment_ids = [Command.link(payment.id)]
 
             self._tn_log(
                 level="success",
@@ -518,7 +607,7 @@ class SaleOrderTnAutoAccount(models.Model):
 
     def _tn_run_auto_billing_and_payment(self):
         for order in self:
-            if not order.id_tn:
+            if not order.id_tn or not order._tn_invoice_mail_config().tn_auto_invoice:
                 continue
 
             if not order._tn_is_paid_or_authorized():
@@ -538,11 +627,9 @@ class SaleOrderTnAutoAccount(models.Model):
                 )
                 continue
 
-            payment = order._tn_create_payment_for_invoice(invoice)
-            if payment:
-                order._tn_reconcile_payment_invoice(payment, invoice)
-
-            order._tn_send_invoice_email(invoice)
+            # Al publicarse ya se concilio y se encolo el mail (account.move._post). Esto cubre la
+            # factura que estaba publicada de antes y sigue impaga.
+            order._tn_collect_invoice(invoice)
 
     def _tn_invoice_mail_config(self):
         return self.company_id
@@ -559,7 +646,8 @@ class SaleOrderTnAutoAccount(models.Model):
         """Si esta activado, encola el envio de la factura por mail al cliente."""
         self.ensure_one()
         config = self._tn_invoice_mail_config()
-        if not config.tn_send_invoice_email or invoice.state != "posted" or invoice.is_move_sent:
+        if not config.tn_send_invoice_email or invoice.state != "posted" \
+                or invoice.is_move_sent or invoice.sending_data:
             return False
         if not invoice.partner_id.email:
             message = "La factura %s no se envio por mail: el cliente %s no tiene email." % (

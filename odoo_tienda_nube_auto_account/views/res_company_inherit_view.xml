@@ -7,9 +7,10 @@
         <field name="arch" type="xml">
             <xpath expr="//field[@name='tn_config_confirmation_sale']" position="after">
                 <separator string="Facturacion y Pagos Automaticos TN"/>
-                <field name="tn_auto_invoice_trigger" widget="radio"/>
-                <field name="tn_auto_invoice_pickup_at_pack"/>
-                <field name="tn_invoice_journal_id"/>
+                <field name="tn_auto_invoice"/>
+                <field name="tn_auto_invoice_trigger" widget="radio" invisible="not tn_auto_invoice"/>
+                <field name="tn_auto_invoice_pickup_at_pack" invisible="not tn_auto_invoice"/>
+                <field name="tn_invoice_journal_id" invisible="not tn_auto_invoice"/>
                 <field name="tn_send_invoice_email"/>
                 <field name="tn_block_unpaid_pickings"/>
             </xpath>

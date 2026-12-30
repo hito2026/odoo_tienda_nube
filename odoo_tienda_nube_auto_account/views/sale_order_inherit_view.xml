@@ -15,6 +15,7 @@
                     <group>
                         <field name="payment_date_tn" readonly="1"/>
                         <field name="payment_id_tn" readonly="1"/>
+                        <field name="tn_payment_ids" widget="many2many_tags" readonly="1" groups="account.group_account_invoice,account.group_account_readonly"/>
                     </group>
                 </group>
             </xpath>

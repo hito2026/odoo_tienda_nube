@@ -1,5 +1,20 @@
 # Changelog
 
+## 18.0.1.7.0 - 2026-12-30
+
+### Added
+- Opcion `tn_auto_invoice` en la compania ("Facturar automaticamente", activa por defecto): desactivada, la factura del pedido TN se hace a mano.
+- El cobro del pedido se registra al confirmarse pago en TN, sin aplicar, y queda vinculado al pedido (`tn_sale_order_id`).
+- Al publicar la factura de un pedido TN, a mano o automatica, se concilia con el cobro del pedido. Si el cobro no estaba (p.ej. faltaba el diario del mapeo), se crea en ese momento.
+- Aviso en el pedido cuando se cancela con un cobro sin aplicar.
+
+### Changed
+- "Enviar mail de la factura al confirmar" funciona tambien con las facturas publicadas a mano, no solo con las automaticas.
+
+### Fixed
+- El control de cobros duplicados buscaba el estado `posted`, que no existe en Odoo 18.
+- Con account_payment_pro el cobro ya no toma otras facturas abiertas del mismo cliente.
+
 ## 18.0.1.6.0 - 2026-12-29
 
 ### Changed
