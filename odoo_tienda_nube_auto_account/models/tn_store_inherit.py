@@ -37,6 +37,16 @@ class TnStoreAutoAccount(models.Model):
         ),
     )
 
+    tn_retry_draft_invoices = fields.Boolean(
+        string="Reintentar facturas que quedaron en borrador",
+        default=True,
+        help=(
+            "Si la factura automatica no se pudo validar (ARCA caido o rechazo) queda en borrador "
+            "y una accion programada la vuelve a intentar, con esperas cada vez mas largas. Antes "
+            "consulta en Tienda Nube que el pedido siga pago y no este cancelado."
+        ),
+    )
+
     tn_send_invoice_email = fields.Boolean(
         string="Enviar factura por mail al cliente",
         help=(

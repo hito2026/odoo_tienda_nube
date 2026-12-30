@@ -1,5 +1,12 @@
 # Changelog
 
+## 19.0.1.9.0 - 2026-12-30
+
+### Added
+- Accion programada "Tienda Nube: reintentar facturas en borrador" (cada 30 minutos): vuelve a validar las facturas automaticas que quedaron en borrador porque ARCA no respondio o las rechazo, y les registra el cobro. Antes consulta en TN que el pedido siga pago y no este cancelado. Espera cada vez mas entre intentos (30 minutos a 12 horas) y a los 10 intentos deja de insistir y avisa en la venta.
+- Opcion `tn_retry_draft_invoices` en la tienda ("Reintentar facturas que quedaron en borrador", activa por defecto).
+- Solo se reintentan las facturas que fallaron desde esta version: un borrador hecho a mano o anterior no se toca.
+
 ## 19.0.1.8.0 - 2026-12-29
 
 ### Changed

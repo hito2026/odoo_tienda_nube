@@ -12,6 +12,9 @@ from odoo.tools import float_is_zero
 
 _logger = logging.getLogger(__name__)
 
+# Con las esperas de _tn_cron_retry_draft_invoices, 10 intentos cubren unos tres dias.
+TN_INVOICE_MAX_TRIES = 10
+
 
 class SaleOrderTnAutoAccount(models.Model):
     _inherit = "sale.order"
@@ -522,8 +525,11 @@ class SaleOrderTnAutoAccount(models.Model):
                 message=message,
                 error_tn=str(err),
             )
-            self.message_post(body="%s Detalle: %s" % (message, err))
+            self._tn_mark_invoice_retry(invoice, message, err)
             return False
+
+        if invoice.state == "posted" and invoice.tn_invoice_retry:
+            invoice.tn_invoice_retry = False
 
         # Si quien nos llama pidio skip_commit (ej. esta dentro de su propio savepoint), el
         # commit queda a su cargo.
@@ -533,6 +539,99 @@ class SaleOrderTnAutoAccount(models.Model):
             and not modules.module.current_test
         ):
             self.env.cr.commit()  # pylint: disable=invalid-commit
+        return invoice.state == "posted"
+
+    def _tn_mark_invoice_retry(self, invoice, message, err):
+        """Anota el intento fallido para que _tn_cron_retry_draft_invoices vuelva a probar.
+
+        En la venta se avisa solo la primera vez y cuando se deja de insistir; los intentos
+        intermedios quedan en el log TN."""
+        self.ensure_one()
+        count = invoice.tn_invoice_retry_count + 1
+        exhausted = count >= TN_INVOICE_MAX_TRIES
+        invoice.write({
+            "tn_invoice_retry": not exhausted,
+            "tn_invoice_retry_count": count,
+            "tn_invoice_last_try": fields.Datetime.now(),
+        })
+        if exhausted:
+            message = "%s Van %s intentos: no se vuelve a intentar sola, hay que revisarla." % (message, count)
+        if exhausted or count == 1:
+            self.message_post(body="%s Detalle: %s" % (message, err))
+
+    @api.model
+    def _tn_cron_retry_draft_invoices(self, days=30, limit=20):
+        """Reintenta las facturas automaticas TN que quedaron en borrador por un error al validar.
+
+        Solo toca las marcadas por _tn_post_invoice: un borrador hecho a mano no se publica. Cada
+        una se confirma en TN antes de emitir y se guarda por separado, porque el CAE no se puede
+        deshacer. Tres fallas seguidas cortan la corrida: ARCA esta caido."""
+        stores = self.env["tn.store"].sudo()._tn_cron_stores().filtered("tn_retry_draft_invoices")
+        now = fields.Datetime.now()
+        invoices = self.env["account.move"].sudo().search([
+            ("tn_invoice_retry", "=", True),
+            ("state", "=", "draft"),
+            ("move_type", "=", "out_invoice"),
+            ("create_date", ">=", fields.Datetime.subtract(now, days=days)),
+        ], order="tn_invoice_last_try, id")
+        failures = done = 0
+        for invoice in invoices:
+            if done >= limit or failures >= 3:
+                break
+            wait = min(30 * 2 ** max(invoice.tn_invoice_retry_count - 1, 0), 12 * 60)
+            # Un minuto de tolerancia: si no, el cron de 30 minutos se saltea la primera vuelta.
+            if invoice.tn_invoice_last_try and (now - invoice.tn_invoice_last_try).total_seconds() < wait * 60 - 60:
+                continue
+            order = invoice.line_ids.sale_line_ids.order_id
+            if len(order) != 1 or not order.id_tn or order.tn_store_id not in stores:
+                continue
+            done += 1
+            try:
+                posted = order.with_company(order.company_id)._tn_retry_draft_invoice(invoice)
+            except Exception as err:
+                _logger.exception("[TN] Error al reintentar la factura %s", invoice.id)
+                if not modules.module.current_test:
+                    self.env.cr.rollback()
+                posted = None
+            if not modules.module.current_test:
+                self.env.cr.commit()  # pylint: disable=invalid-commit
+            if posted is False:
+                failures += 1
+            elif posted:
+                failures = 0
+        return True
+
+    def _tn_retry_draft_invoice(self, invoice):
+        """True si la factura quedo validada, False si volvio a fallar, None si no correspondia."""
+        self.ensure_one()
+        self.env.cr.execute(
+            "SELECT id FROM account_move WHERE id = %s AND state = 'draft' FOR UPDATE SKIP LOCKED", [invoice.id])
+        if not self.env.cr.fetchone():
+            return None
+        others = self.invoice_ids.filtered(
+            lambda m: m.move_type == "out_invoice" and m.state != "cancel") - invoice
+        if self.state != "sale" or others:
+            return None
+
+        store = self.tn_store_id
+        response = requests.get(
+            store._tn_url("/orders/%s" % self.id_tn), headers=store.get_headers_tn(), timeout=30)
+        if response.status_code != 200:
+            _logger.warning("[TN] No se pudo leer el pedido %s: %s", self.id_tn, response.status_code)
+            return None
+        data = response.json() or {}
+        status = (data.get("payment_status") or "").lower()
+        if data.get("status") == "cancelled" or status in ("refunded", "partially_refunded", "voided"):
+            invoice.tn_invoice_retry = False
+            self.message_post(body=(
+                "La factura en borrador no se vuelve a intentar: en Tienda Nube el pedido figura "
+                "%s (pago: %s). Revisarla a mano.") % (data.get("status") or "", status))
+            return None
+        if status not in ("paid", "authorized"):
+            return None
+        if not self._tn_is_paid_or_authorized():
+            self._tn_refresh_payment_from_tn()
+        self._tn_run_auto_billing_and_payment()
         return invoice.state == "posted"
 
     def _tn_payment_memo_field(self):
