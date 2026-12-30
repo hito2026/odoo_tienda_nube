@@ -10,6 +10,8 @@ class TestTnPaymentInvoice(TransactionCase):
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
+        # sale_confirm_wizard devuelve una ventana al confirmar; aca se da por aceptada.
+        cls.env = cls.env(context=dict(cls.env.context, skip_confirm_wizard=True))
         cls.company = cls.env.company
         cls.company.write({
             "tn_auto_invoice": False,
@@ -19,7 +21,8 @@ class TestTnPaymentInvoice(TransactionCase):
         })
         # Diario sin factura electronica: los tests nunca piden CAE.
         cls.sale_journal = cls.env["account.journal"].create({
-            "name": "Ventas test TN", "code": "TNTST", "type": "sale", "company_id": cls.company.id})
+            "name": "Ventas test TN", "code": "TNTST", "type": "sale", "company_id": cls.company.id,
+            "restrict_mode_hash_table": False})
         if "l10n_latam_use_documents" in cls.sale_journal._fields:
             cls.sale_journal.l10n_latam_use_documents = False
         cls.bank = cls.env["account.journal"].create({
@@ -172,6 +175,25 @@ class TestTnPaymentInvoice(TransactionCase):
         invoice = self._invoice(order)
         self.assertEqual(len(order.tn_payment_ids), 1)
         self.assertEqual(invoice.matched_payment_ids, order.tn_payment_ids)
+
+    def test_blocked_confirmation_is_not_reported_nor_reimported(self):
+        order = self.env["sale.order"].create({"partner_id": self.partner.id, "id_tn": "888001"})
+        order.json_tn = {"payment_status": "paid", "gateway": "test_gw", "payment_details": {"method": "test_card"}}
+        SaleOrder = type(self.env["sale.order"])
+        with patch.object(SaleOrder, "action_confirm", return_value={"type": "ir.actions.act_window"}):
+            order._tn_try_auto_confirm_from_payment()
+        self.assertEqual((order.state, order.payment_status_tn), ("draft", "paid"))
+        titles = self.env["tn.log"].search([("model", "=", "sale.order"), ("model_id", "=", order.id)]).mapped("name")
+        self.assertIn("Orden paga pendiente de confirmar", titles)
+        self.assertNotIn("Orden confirmada automaticamente", titles)
+        self.company.tiendanube_access_token = "test"
+        pending = self.env["sale.order"].create({
+            "partner_id": self.partner.id, "id_tn": "888002", "payment_status_tn": "pending"})
+        searched = []
+        with patch.object(SaleOrder, "_tn_needs_import", lambda o: searched.append(o.id)):
+            self.env["sale.order"]._tn_cron_confirm_paid_drafts()
+        self.assertIn(pending.id, searched)
+        self.assertNotIn(order.id, searched)
 
     def test_cancel_leaves_notice(self):
         order = self._order()

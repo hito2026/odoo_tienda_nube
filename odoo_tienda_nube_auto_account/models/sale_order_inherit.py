@@ -113,6 +113,10 @@ class SaleOrderTnAutoAccount(models.Model):
             ("id_tn", "!=", False),
             ("state", "=", "draft"),
             ("create_date", ">=", since),
+            # Si ya figuraba pago y sigue en presupuesto, algo freno la confirmacion: volver a
+            # armarlo en cada pasada pisaria lo que se haya editado a mano.
+            "|", ("payment_status_tn", "=", False),
+            ("payment_status_tn", "not in", ("paid", "authorized")),
         ], order="id", limit=limit)
         for order in drafts:
             company = order.company_id
@@ -147,6 +151,15 @@ class SaleOrderTnAutoAccount(models.Model):
                 continue
             try:
                 order.action_confirm()
+                if order.state == "draft":
+                    # Otro modulo freno la confirmacion y devolvio una ventana (falta de stock,
+                    # asistente de confirmacion): no es un error, pero tampoco se confirmo.
+                    order._tn_log(
+                        level="info",
+                        title="Orden paga pendiente de confirmar",
+                        message="La orden esta paga en TN pero requiere confirmacion manual.",
+                    )
+                    continue
                 order._tn_log(
                     level="success",
                     title="Orden confirmada automaticamente",

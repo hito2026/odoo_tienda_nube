@@ -13,6 +13,8 @@
 
 ### Fixed
 - El control de cobros duplicados buscaba el estado `posted`, que no existe en Odoo 18.
+- El cron de pedidos pagos ya no vuelve a armar los que figuran pagos y siguen en presupuesto porque otro modulo freno la confirmacion.
+- El log ya no informa como confirmada una orden que quedo en presupuesto.
 - Con account_payment_pro el cobro ya no toma otras facturas abiertas del mismo cliente.
 
 ## 18.0.1.6.0 - 2026-12-29
